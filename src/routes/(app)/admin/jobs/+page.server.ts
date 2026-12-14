@@ -28,6 +28,11 @@ import {
 	type InvoiceIssuedEmailSetting
 } from '#lib/server/services/complex-settings/index.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
+import {
+	INVOICE_ISSUED_EMAIL_FIELD,
+	INVOICE_ISSUED_EMAIL_VALUE_DISABLED,
+	INVOICE_ISSUED_EMAIL_VALUE_ENABLED
+} from '#lib/invoice-issued-email-form.ts';
 import { formatDateTime, type InterfaceLocale } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -98,11 +103,14 @@ export const actions: Actions = {
 	},
 	setInvoiceIssuedEmail: async ({ request, locals }) => {
 		const user = requireUser(locals);
-		const target = readText(await request.formData(), 'isEnabled');
-		if (target !== 'true' && target !== 'false') {
+		const target = readText(await request.formData(), INVOICE_ISSUED_EMAIL_FIELD);
+		if (
+			target !== INVOICE_ISSUED_EMAIL_VALUE_ENABLED &&
+			target !== INVOICE_ISSUED_EMAIL_VALUE_DISABLED
+		) {
 			return fail(400, { message: m.adminJobs_invoiceIssuedEmail_invalidRequest() });
 		}
-		const isEnabled = target === 'true';
+		const isEnabled = target === INVOICE_ISSUED_EMAIL_VALUE_ENABLED;
 		const { db, clock } = productionDependencies();
 		try {
 			const change = await setInvoiceIssuedEmailEnabled(db, clock, { actorId: user.id, isEnabled });
