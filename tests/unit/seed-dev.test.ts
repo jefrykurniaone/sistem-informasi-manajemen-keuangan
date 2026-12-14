@@ -9,6 +9,7 @@ import { ROLE, userRoles } from '#lib/server/db/schema/authz.ts';
 import { CASH_CATEGORY_TYPE, cashCategories } from '#lib/server/db/schema/cash-category.ts';
 import { cashTransactions } from '#lib/server/db/schema/cash-transaction.ts';
 import { complaints } from '#lib/server/db/schema/complaint.ts';
+import { complexSettings } from '#lib/server/db/schema/complex-settings.ts';
 import { invoices } from '#lib/server/db/schema/invoice.ts';
 import { occupancies } from '#lib/server/db/schema/occupancy.ts';
 import { PAYMENT_STATUS, payments } from '#lib/server/db/schema/payment.ts';
@@ -117,6 +118,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
+	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: false });
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -277,6 +279,12 @@ describe('the reset list', () => {
 
 	it('keeps the two system cash categories the migration seeded', () => {
 		expect(secondCounts.systemCashCategories).toBe(2);
+	});
+
+	it('keeps the single Pengaturan Komplek row and puts every column back to its default', async () => {
+		expect(await testDb.db.select().from(complexSettings)).toEqual([
+			{ id: 1, invoiceIssuedEmailEnabled: true }
+		]);
 	});
 });
 

@@ -90,9 +90,6 @@ jobs:
           # The monthly-report notification tests sign unsubscribe links with the auth secret and
           # fail the same way when it is unset. Single-use value for this job only, not a secret.
           BETTER_AUTH_SECRET: rahasia-ci-sekali-pakai-bukan-rahasia-sungguhan-32
-          # The issuance job reads this switch on every run. Set to its default, so the job tests run
-          # the email path production runs unless the owner switches it off there.
-          INVOICE_ISSUED_EMAIL_ENABLED: 'true'
 
       - name: build
         run: bun run build

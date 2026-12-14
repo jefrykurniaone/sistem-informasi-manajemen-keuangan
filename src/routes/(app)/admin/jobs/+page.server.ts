@@ -19,6 +19,11 @@ import {
 	type JobOutcome,
 	type JobSummary
 } from '#lib/server/scheduler/index.ts';
+import {
+	readInvoiceIssuedEmailSetting,
+	type InvoiceIssuedEmailSetting
+} from '#lib/server/services/complex-settings/index.ts';
+import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
 import { formatDateTime, type InterfaceLocale } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -64,8 +69,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 			registry: applicationJobs,
 			actorId: user.id
 		});
+		const invoiceIssuedEmail = await readInvoiceIssuedEmailSetting(db, user.id);
 		const locale = getLocale();
-		return { jobs: jobs.map((job) => jobView(job, locale)) };
+		return {
+			jobs: jobs.map((job) => jobView(job, locale)),
+			invoiceIssuedEmail: {
+				jobName: INVOICE_ISSUANCE_JOB_NAME,
+				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale)
+			}
+		};
 	} catch (caught) {
 		throwRouteError(caught, PAGE);
 	}
@@ -150,6 +162,16 @@ const NUMBER_FORMAT: Readonly<Record<InterfaceLocale, Intl.NumberFormat>> = {
 	id: new Intl.NumberFormat('id-ID'),
 	en: new Intl.NumberFormat('en-US')
 };
+
+function describeInvoiceIssuedEmail(
+	setting: InvoiceIssuedEmailSetting,
+	locale: InterfaceLocale
+): string {
+	if (setting.isEnabled) {
+		return m.adminJobs_invoiceIssuedEmail_on({}, { locale });
+	}
+	return m.adminJobs_invoiceIssuedEmail_off({}, { locale });
+}
 
 /** One job, ready to render. */
 function jobView(job: JobSummary, locale: InterfaceLocale): JobView {

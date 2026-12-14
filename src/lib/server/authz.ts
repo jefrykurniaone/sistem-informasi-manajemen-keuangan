@@ -33,7 +33,6 @@ export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 /** Anything this module, or a caller of it, can run a query against. */
 export type DatabaseWriter = Database | Transaction;
 
-/** Every action this application currently knows how to permit. */
 export const ACTION = {
 	/** Granting or revoking a role. See `src/lib/server/services/user/roles.ts`. */
 	manageRoles: 'manageRoles',
@@ -330,62 +329,13 @@ export const ACTION = {
 	 * It is `superuser`'s alone, and `isAllowed` has no inheritance, so an `admin` who is not also a
 	 * superuser is refused all three — the acceptance criterion verbatim.
 	 */
-	correctDues: 'correctDues'
+	correctDues: 'correctDues',
+	manageComplexSettings: 'manageComplexSettings'
 } as const;
 
 /** One of the actions above. */
 export type Action = (typeof ACTION)[keyof typeof ACTION];
 
-/**
- * Which roles may perform which action. The one table this whole guard is built around.
- *
- * A later spec adds its own entry here when it adds its own action — this object, not a second map
- * somewhere closer to that feature, is "the one place" `spec-fondasi-v1.md` asks for.
- *
- * ## `managePosts` belongs to `admin`, and to `admin` alone
- *
- * Every other entry here is `superuser`'s, which made it easy to read this table as a ladder. It is
- * not one. `spec-fondasi-v1.md`'s "Peran" section is explicit — "Tiga peran sebagai himpunan, bukan
- * tingkatan tunggal" — and `isAllowed` below has no inheritance in it, so a role that is not named
- * on an action does not hold it, whatever else that role can do.
- *
- * `CONTEXT.md` then says which set this action belongs to. Admin is "peran pengurus harian", and the
- * very first thing it lists is "mengelola Post". Superuser is "peran yang memegang setiap tindakan
- * yang mengubah masa lalu atau mengubah siapa boleh apa", and its list — residents and roles, Unit
- * and Masa Huni, Tarif, Pembebasan, cancelling a Tagihan, unlocking a Periode — does not contain
- * Post, because writing an announcement changes nothing that already happened and nobody's rights.
- * The three actions above all do fall under that sentence, which is why they read the way they do.
- *
- * So a superuser who is not also an admin cannot write a Post. That is the intended reading of a set
- * rather than a rank, and it costs nothing to undo: whoever needs both grants both roles, which is
- * what `user_roles` is for. The binding acceptance criterion — that `resident` cannot call a single
- * write operation on a Post — holds either way, and it holds here because `resident` is not named.
- *
- * ## The two Keluhan actions are held by different sets, and that is the whole reason there are two
- *
- * `handleComplaints` is `admin`'s, by the same reading that put `managePosts` there. `CONTEXT.md`
- * lists "menangani Keluhan" as the second thing Admin does, and Superuser's list — residents and
- * roles, Unit and Masa Huni, Tarif, Pembebasan, cancelling a Tagihan, unlocking a Periode — does not
- * contain it, because moving a complaint from `reviewing` to `working` changes neither the past nor
- * anybody's rights.
- *
- * `readAllComplaints` is `admin`'s **and** `superuser`'s, and this is where the usual "one action for
- * the list and the writes on it" stops working. Two sentences of this feature's spec name a reader
- * who is not the handler. `docs/spec-keluhan-v1.md` says a `pribadi` complaint "hanya bisa dibaca
- * pelapornya dan pemegang peran admin atau superuser" — admin *or* superuser, not the admin set
- * alone — and user story 19 is "sebagai superuser, saya ingin melihat siapa mengubah status apa dan
- * kapan", which is a read of the Riwayat Status by somebody the spec never asks to handle anything.
- * One action held by `admin` alone would refuse both; one action held by both would hand a superuser
- * the power to reject a neighbour's complaint, which `CONTEXT.md` does not give them.
- *
- * Splitting the read from the write is therefore what the spec asks for rather than a preference,
- * and it stays honest in both directions: a superuser sees the whole queue and every private
- * complaint on it, and the buttons on that queue still refuse them.
- *
- * Neither action is held by `resident`. A Warga reads their own complaints and every `public` one
- * through `complaintReadScopeFor`, which is a rule about rows rather than about roles — see
- * `src/lib/server/services/complaint/visibility.ts`.
- */
 const PERMISSIONS: Readonly<Record<Action, ReadonlySet<Role>>> = {
 	[ACTION.manageRoles]: new Set([ROLE.superuser]),
 	[ACTION.manageJobs]: new Set([ROLE.superuser]),
@@ -407,7 +357,8 @@ const PERMISSIONS: Readonly<Record<Action, ReadonlySet<Role>>> = {
 	[ACTION.readOverdue]: new Set([ROLE.admin]),
 	[ACTION.verifyPayments]: new Set([ROLE.admin]),
 	[ACTION.publishReports]: new Set([ROLE.admin]),
-	[ACTION.correctDues]: new Set([ROLE.superuser])
+	[ACTION.correctDues]: new Set([ROLE.superuser]),
+	[ACTION.manageComplexSettings]: new Set([ROLE.superuser])
 };
 
 /**
