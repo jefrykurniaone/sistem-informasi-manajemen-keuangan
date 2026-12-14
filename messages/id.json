@@ -1182,6 +1182,8 @@
 	"adminJobs_job_emailQueueDrain_purpose": "Mengirim email yang sedang antre, setiap menit. Semua email aplikasi lewat antrean ini.",
 	"adminJobs_job_issueInvoices_title": "Penerbitan Tagihan",
 	"adminJobs_job_issueInvoices_purpose": "Menerbitkan Tagihan bulan berjalan untuk setiap Unit, dengan Tarif yang berlaku pada tanggal 1.",
+	"adminJobs_invoiceIssuedEmail_on": "Email Tagihan: Menyala",
+	"adminJobs_invoiceIssuedEmail_off": "Email Tagihan: Mati",
 	"adminJobs_job_jobRunHistoryPrune_title": "Pembersihan riwayat pekerjaan",
 	"adminJobs_job_jobRunHistoryPrune_purpose": "Sekali sehari menghapus eksekusi berhasil dan gagal yang lebih tua dari {days} hari, kecuali eksekusi terakhir setiap pekerjaan.",
 	"adminJobs_job_sendMonthlyReport_title": "Pengumuman Laporan Bulanan",

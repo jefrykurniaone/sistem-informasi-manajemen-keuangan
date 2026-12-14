@@ -9,6 +9,7 @@ import { ROLE, userRoles } from '#lib/server/db/schema/authz.ts';
 import { CASH_CATEGORY_TYPE, cashCategories } from '#lib/server/db/schema/cash-category.ts';
 import { cashTransactions } from '#lib/server/db/schema/cash-transaction.ts';
 import { complaints } from '#lib/server/db/schema/complaint.ts';
+import { complexSettings } from '#lib/server/db/schema/complex-settings.ts';
 import { invoices } from '#lib/server/db/schema/invoice.ts';
 import { occupancies } from '#lib/server/db/schema/occupancy.ts';
 import { PAYMENT_STATUS, payments } from '#lib/server/db/schema/payment.ts';
@@ -58,17 +59,6 @@ import {
  * prevent. `2026-09-20T03:00:00Z` is 10.00 WIB on the twentieth, so the whole Data Contoh lands in
  * `2026-09` and every due date in it is in the past.
  *
- * ## Why the seeder runs twice in `beforeAll`
- *
- * "Menjalankan dua kali memberi jumlah yang sama" is the acceptance criterion, and the honest way to
- * check it is to run it twice and compare — not to reason about the reset. Everything after the two
- * runs asserts against the *second* one's state, which is the stronger position: a seeder that was
- * correct on an empty database and wrong on a full one would pass a single-run test.
- *
- * It costs a couple of minutes, because twenty-seven accounts are hashed by better-auth's real
- * scrypt and every row goes through the service that owns it. That is the point of the ticket, so
- * the hook carries its own timeout rather than the file being made faster by faking the work.
- *
  * ## The file store
  *
  * `FakeFileStore`, not the repository's `storage/`. It keeps the bytes in a `Map` and signs links
@@ -117,6 +107,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
+	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: false });
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -277,6 +268,12 @@ describe('the reset list', () => {
 
 	it('keeps the two system cash categories the migration seeded', () => {
 		expect(secondCounts.systemCashCategories).toBe(2);
+	});
+
+	it('keeps the single Pengaturan Komplek row and puts every column back to its default', async () => {
+		expect(await testDb.db.select().from(complexSettings)).toEqual([
+			{ id: 1, invoiceIssuedEmailEnabled: true }
+		]);
 	});
 });
 

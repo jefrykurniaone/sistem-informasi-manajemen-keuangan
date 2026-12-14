@@ -1182,6 +1182,8 @@
 	"adminJobs_job_emailQueueDrain_purpose": "Sends the emails waiting in the queue, every minute. Every email the application sends goes through this queue.",
 	"adminJobs_job_issueInvoices_title": "Invoice issuance",
 	"adminJobs_job_issueInvoices_purpose": "Issues this month's invoice for every unit, at the dues rate in force on the 1st.",
+	"adminJobs_invoiceIssuedEmail_on": "Invoice email: On",
+	"adminJobs_invoiceIssuedEmail_off": "Invoice email: Off",
 	"adminJobs_job_jobRunHistoryPrune_title": "Job history cleanup",
 	"adminJobs_job_jobRunHistoryPrune_purpose": "Once a day, deletes succeeded and failed runs older than {days} days, except the latest run of each job.",
 	"adminJobs_job_sendMonthlyReport_title": "Monthly report announcement",

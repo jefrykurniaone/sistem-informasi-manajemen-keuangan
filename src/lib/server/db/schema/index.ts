@@ -8,6 +8,7 @@ export * from './authz';
 export * from './cash-category';
 export * from './cash-transaction';
 export * from './complaint';
+export * from './complex-settings';
 export * from './dues-rate';
 export * from './email';
 export * from './exemption';

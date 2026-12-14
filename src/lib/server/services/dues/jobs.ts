@@ -12,7 +12,8 @@ import {
 	issueInvoicesForPeriod,
 	type InvoiceIssuanceSummary
 } from './issuance';
-import { describeSwitchedOffEmails, isInvoiceIssuedEmailEnabled } from './invoice-email-switch';
+import { isInvoiceIssuedEmailEnabled } from '../complex-settings';
+import { describeSwitchedOffEmails } from './invoice-email-switch';
 
 /**
  * Where issuance meets the scheduler: the monthly job that calls `issueInvoicesForPeriod`.
@@ -76,12 +77,10 @@ const NO_DUES_RATE_ERROR_NAME = 'NoDuesRateError';
 
 export interface InvoiceIssuanceJobSettings {
 	readonly report?: (summary: InvoiceIssuanceSummary) => void;
-	readonly isInvoiceEmailEnabled?: () => boolean;
 }
 
 export function invoiceIssuanceJob(settings: InvoiceIssuanceJobSettings = {}): JobDefinition {
 	const report = settings.report ?? reportIssuance;
-	const isInvoiceEmailEnabled = settings.isInvoiceEmailEnabled ?? isInvoiceIssuedEmailEnabled;
 
 	return {
 		name: INVOICE_ISSUANCE_JOB_NAME,
@@ -89,7 +88,7 @@ export function invoiceIssuanceJob(settings: InvoiceIssuanceJobSettings = {}): J
 		run: async ({ db, clock, period }) => {
 			report(
 				await issueInvoicesForPeriod(db, clock, period, {
-					isInvoiceEmailEnabled: isInvoiceEmailEnabled()
+					isInvoiceEmailEnabled: await isInvoiceIssuedEmailEnabled(db)
 				})
 			);
 		},

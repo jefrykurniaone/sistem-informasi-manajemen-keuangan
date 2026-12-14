@@ -268,10 +268,6 @@ describe() {
 		kind=email_from
 		help='Pengirim setiap email, misalnya "Nama Komplek <alamat@gmail.com>". Enter untuk PUBLIC_COMPLEX_NAME dari .env.deploy diikuti <SMTP_USER>.'
 		;;
-	INVOICE_ISSUED_EMAIL_ENABLED)
-		kind=text default=true
-		help='Kill switch operasional email invoice-issued dari job issue-invoices. Isi false untuk mematikan email itu; Tagihan tetap terbit. Enter untuk true.'
-		;;
 	*) return 1 ;;
 	esac
 }

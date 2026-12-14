@@ -37,6 +37,9 @@
 					{#if job.purpose}
 						<p class="text-sm text-muted-foreground">{job.purpose}</p>
 					{/if}
+					{#if job.name === data.invoiceIssuedEmail.jobName}
+						<p class="text-sm font-medium">{data.invoiceIssuedEmail.status}</p>
+					{/if}
 				</div>
 
 				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

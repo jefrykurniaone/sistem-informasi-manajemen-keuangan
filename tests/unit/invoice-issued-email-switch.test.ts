@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rupiah } from '#lib/money.ts';
 import { user } from '#lib/server/db/schema/auth.ts';
+import { ROLE, userRoles } from '#lib/server/db/schema/authz.ts';
+import { complexSettings } from '#lib/server/db/schema/complex-settings.ts';
 import { duesRates } from '#lib/server/db/schema/dues-rate.ts';
 import { emailQueue } from '#lib/server/db/schema/email.ts';
 import { invoices } from '#lib/server/db/schema/invoice.ts';
@@ -13,19 +15,15 @@ import { units } from '#lib/server/db/schema/unit.ts';
 import { testDatabase } from '#lib/server/db/test-helpers.ts';
 import { INVOICE_ISSUED_KIND } from '#lib/server/email/templates/invoice-issued.ts';
 import { FakeClock } from '#lib/server/ports/fakes.ts';
-import { JOB_OUTCOME, runJob } from '#lib/server/scheduler/index.ts';
-import {
-	describeSwitchedOffEmails,
-	INVOICE_ISSUED_EMAIL_SWITCH,
-	isInvoiceIssuedEmailEnabled
-} from '#lib/server/services/dues/invoice-email-switch.ts';
+import { JOB_OUTCOME, JobRegistry, runJob, triggerJob } from '#lib/server/scheduler/index.ts';
+import { describeSwitchedOffEmails } from '#lib/server/services/dues/invoice-email-switch.ts';
 import {
 	issueInvoicesForPeriod,
 	NOTIFICATION_SKIP_REASON,
 	type InvoiceIssuanceSummary,
 	type NotificationSkipReason
 } from '#lib/server/services/dues/issuance.ts';
-import { invoiceIssuanceJob } from '#lib/server/services/dues/jobs.ts';
+import { INVOICE_ISSUANCE_JOB_NAME, invoiceIssuanceJob } from '#lib/server/services/dues/jobs.ts';
 
 const testDb = testDatabase();
 
@@ -33,8 +31,14 @@ const PERIOD = '2026-03';
 const DURING_PERIOD = '2026-03-01T03:00:00.000Z';
 const MONTHLY_RATE = rupiah(150_000);
 const UNIT_NUMBER = '1';
+const SWITCHED_OFF_LOG = 'switched off in Pengaturan Komplek';
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 beforeEach(async () => {
+	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: true });
 	await testDb.db.delete(invoices);
 	await testDb.db.delete(occupancies);
 	await testDb.db.delete(units);
@@ -111,39 +115,6 @@ function summaryWith(reasons: readonly NotificationSkipReason[]): InvoiceIssuanc
 	};
 }
 
-describe('isInvoiceIssuedEmailEnabled', () => {
-	it.each([
-		['unset', undefined, true],
-		['empty', '', true],
-		['true', 'true', true],
-		['false', 'false', false],
-		['false in capitals with spaces around it', '  FALSE ', false]
-	])('reads %s as %s without a warning', (_label, value, expected) => {
-		const warnings: string[] = [];
-
-		const isEnabled = isInvoiceIssuedEmailEnabled(
-			{ [INVOICE_ISSUED_EMAIL_SWITCH]: value },
-			(message) => warnings.push(message)
-		);
-
-		expect(isEnabled).toBe(expected);
-		expect(warnings).toEqual([]);
-	});
-
-	it('keeps the email on for a value it does not recognise, and warns about it', () => {
-		const warnings: string[] = [];
-
-		const isEnabled = isInvoiceIssuedEmailEnabled(
-			{ [INVOICE_ISSUED_EMAIL_SWITCH]: 'no' },
-			(message) => warnings.push(message)
-		);
-
-		expect(isEnabled).toBe(true);
-		expect(warnings).toHaveLength(1);
-		expect(warnings[0]).toContain(INVOICE_ISSUED_EMAIL_SWITCH);
-	});
-});
-
 describe('describeSwitchedOffEmails', () => {
 	it('says nothing when no email was switched off', () => {
 		const summary = summaryWith([NOTIFICATION_SKIP_REASON.noActivePrimaryOccupant]);
@@ -159,7 +130,7 @@ describe('describeSwitchedOffEmails', () => {
 		]);
 
 		expect(describeSwitchedOffEmails(summary)).toBe(
-			'Period 2026-03: the "invoice-issued" email is switched off by INVOICE_ISSUED_EMAIL_ENABLED=false; 2 emails not queued.'
+			'Period 2026-03: the "invoice-issued" email is switched off in Pengaturan Komplek; 2 emails not queued.'
 		);
 	});
 });
@@ -195,24 +166,129 @@ describe('issuing with the invoice-issued email switched off', () => {
 		expect(summary.skippedNotifications).toEqual([]);
 		expect(await invoiceIssuedEmailCount()).toBe(1);
 	});
+});
 
-	it('reads the switch when the scheduler runs the job', async () => {
+describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek', () => {
+	it('issues every Tagihan, queues no email and warns about Pengaturan Komplek when it is off', async () => {
+		await switchInvoiceIssuedEmail(false);
 		await insertRate();
-		await insertUnitWithPrimaryOccupant();
-		const reported: InvoiceIssuanceSummary[] = [];
+		const units = [await insertUnitWithPrimaryOccupant(), await insertUnitWithPrimaryOccupant()];
+		const logs = captureConsole();
 
 		const outcome = await runJob({
 			db: testDb.db,
 			clock: new FakeClock(DURING_PERIOD),
-			job: invoiceIssuanceJob({
-				report: (summary) => reported.push(summary),
-				isInvoiceEmailEnabled: () => false
-			})
+			job: invoiceIssuanceJob()
 		});
 
 		expect(outcome.outcome).toBe(JOB_OUTCOME.succeeded);
-		expect(reported[0]).toMatchObject({ period: PERIOD, issuedCount: 1 });
-		expect(describeSwitchedOffEmails(reported[0])).toContain('1 emails not queued');
+		expect(await testDb.db.select().from(invoices)).toHaveLength(units.length);
 		expect(await invoiceIssuedEmailCount()).toBe(0);
+		expect(logs.info).toEqual([expect.stringContaining(`${units.length} invoices issued`)]);
+		expect(logs.warn).toEqual([
+			`Period ${PERIOD}: the "${INVOICE_ISSUED_KIND}" email is ${SWITCHED_OFF_LOG}; ${units.length} emails not queued.`
+		]);
+		expect(logs.warn[0]).not.toContain('INVOICE_ISSUED');
+	});
+
+	it('records every invoiced Unit as email-switched-off in the run summary', async () => {
+		await switchInvoiceIssuedEmail(false);
+		await insertRate();
+		const unit = await insertUnitWithPrimaryOccupant();
+		const reported: InvoiceIssuanceSummary[] = [];
+
+		await runJob({
+			db: testDb.db,
+			clock: new FakeClock(DURING_PERIOD),
+			job: invoiceIssuanceJob({ report: (summary) => reported.push(summary) })
+		});
+
+		expect(reported).toHaveLength(1);
+		expect(reported[0]).toMatchObject({ period: PERIOD, issuedCount: 1, skipped: [] });
+		expect(reported[0].skippedNotifications).toEqual([
+			{
+				unitId: unit.id,
+				block: unit.block,
+				number: UNIT_NUMBER,
+				reason: NOTIFICATION_SKIP_REASON.emailSwitchedOff
+			}
+		]);
+	});
+
+	it('queues one email per invoiced Unit and warns about nothing when it is on', async () => {
+		await insertRate();
+		await insertUnitWithPrimaryOccupant();
+		await insertUnitWithPrimaryOccupant();
+		const logs = captureConsole();
+
+		const outcome = await runJob({
+			db: testDb.db,
+			clock: new FakeClock(DURING_PERIOD),
+			job: invoiceIssuanceJob()
+		});
+
+		expect(outcome.outcome).toBe(JOB_OUTCOME.succeeded);
+		expect(await testDb.db.select().from(invoices)).toHaveLength(2);
+		expect(await invoiceIssuedEmailCount()).toBe(2);
+		expect(logs.warn).toEqual([]);
+	});
+
+	it('reads the value again on every run, including a run started by hand', async () => {
+		await insertRate();
+		await insertUnitWithPrimaryOccupant();
+		const job = invoiceIssuanceJob({ report: () => undefined });
+		const registry = new JobRegistry();
+		registry.register(job);
+		await switchInvoiceIssuedEmail(false);
+
+		const manual = await triggerJob({
+			db: testDb.db,
+			clock: new FakeClock(DURING_PERIOD),
+			registry,
+			actorId: await insertSuperuser(),
+			jobName: INVOICE_ISSUANCE_JOB_NAME
+		});
+
+		expect(manual?.outcome).toBe(JOB_OUTCOME.succeeded);
+		expect(await invoiceIssuedEmailCount()).toBe(0);
+
+		await switchInvoiceIssuedEmail(true);
+		await insertUnitWithPrimaryOccupant();
+		await testDb.db.delete(jobRuns);
+		const scheduled = await runJob({ db: testDb.db, clock: new FakeClock(DURING_PERIOD), job });
+
+		expect(scheduled.outcome).toBe(JOB_OUTCOME.succeeded);
+		expect(await testDb.db.select().from(invoices)).toHaveLength(2);
+		expect(await invoiceIssuedEmailCount()).toBe(1);
 	});
 });
+
+async function switchInvoiceIssuedEmail(isEnabled: boolean): Promise<void> {
+	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: isEnabled });
+}
+
+async function insertSuperuser(): Promise<string> {
+	const userId = randomUUID();
+	const now = new Date(DURING_PERIOD);
+	await testDb.db.insert(user).values({
+		id: userId,
+		name: 'Pengurus Pekerjaan',
+		email: `${userId}@komplek.local`,
+		emailVerified: true,
+		createdAt: now,
+		updatedAt: now
+	});
+	await testDb.db.insert(userRoles).values({ userId, role: ROLE.superuser, createdAt: now });
+	return userId;
+}
+
+function captureConsole(): { info: string[]; warn: string[] } {
+	const logs = { info: [] as string[], warn: [] as string[] };
+	vi.spyOn(console, 'info').mockImplementation((message: string) => {
+		logs.info.push(message);
+	});
+	vi.spyOn(console, 'warn').mockImplementation((message: string) => {
+		logs.warn.push(message);
+	});
+	return logs;
+}
