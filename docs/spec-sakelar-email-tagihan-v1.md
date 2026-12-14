@@ -20,6 +20,7 @@ Ditulis saat run `sakelar-email-v1` (peta #358) ditutup, 2026-12-14. Spec ini di
 
 - #356, merge `d5e13af`: Pengaturan Komplek, migrasi `0014_complex_settings`, job membaca Email Tagihan dari basis data, env var dihapus, status di `/admin/jobs`, glossary.
 - #357, merge `23d2eab`: dialog konfirmasi, named action `setInvoiceIssuedEmail`, Audit Log `complex_setting_changed`, keterangan "Terakhir diubah".
+- #359, merge `9278b3e`: tiga temuan review penutupan dikerjakan atas keputusan pemilik. Docblock `tests/unit/seed-dev.test.ts` dihapus utuh, konstanta form ada di `src/lib/invoice-issued-email-form.ts`, dan dialog berganti nama menjadi `src/lib/components/dues/InvoiceEmailDialog.svelte`. Nama berkas `invoice-email-dialog.svelte` yang disebut di bawah sudah usang.
 
 Klaim di bawah yang dibalik run ini ditandai **[Dibalik oleh run sakelar-email-v1]**. Tidak ada yang dihapus. Langkah peralihan production di *Further notes* tetap milik pemilik.
 
