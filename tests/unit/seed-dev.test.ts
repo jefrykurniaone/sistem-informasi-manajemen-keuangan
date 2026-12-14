@@ -59,17 +59,6 @@ import {
  * prevent. `2026-09-20T03:00:00Z` is 10.00 WIB on the twentieth, so the whole Data Contoh lands in
  * `2026-09` and every due date in it is in the past.
  *
- * ## Why the seeder runs twice in `beforeAll`
- *
- * "Menjalankan dua kali memberi jumlah yang sama" is the acceptance criterion, and the honest way to
- * check it is to run it twice and compare — not to reason about the reset. Everything after the two
- * runs asserts against the *second* one's state, which is the stronger position: a seeder that was
- * correct on an empty database and wrong on a full one would pass a single-run test.
- *
- * It costs a couple of minutes, because twenty-seven accounts are hashed by better-auth's real
- * scrypt and every row goes through the service that owns it. That is the point of the ticket, so
- * the hook carries its own timeout rather than the file being made faster by faking the work.
- *
  * ## The file store
  *
  * `FakeFileStore`, not the repository's `storage/`. It keeps the bytes in a `Map` and signs links
