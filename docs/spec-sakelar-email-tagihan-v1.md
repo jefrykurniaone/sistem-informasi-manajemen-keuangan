@@ -14,16 +14,25 @@ Salinan titik waktu dari item spesifikasi di atas. Isi di bawah garis adalah bad
 
 As of 2026-12-14: written against main @ e72ce0acc649.
 
+## Delivery notes
+
+Ditulis saat run `sakelar-email-v1` (peta #358) ditutup, 2026-12-14. Spec ini dikirim lewat branch integrasi `feat/sakelar-email-v1`:
+
+- #356, merge `d5e13af`: Pengaturan Komplek, migrasi `0014_complex_settings`, job membaca Email Tagihan dari basis data, env var dihapus, status di `/admin/jobs`, glossary.
+- #357, merge `23d2eab`: dialog konfirmasi, named action `setInvoiceIssuedEmail`, Audit Log `complex_setting_changed`, keterangan "Terakhir diubah".
+
+Klaim di bawah yang dibalik run ini ditandai **[Dibalik oleh run sakelar-email-v1]**. Tidak ada yang dihapus. Langkah peralihan production di *Further notes* tetap milik pemilik.
+
 ## Problem statement
 
-Per 2026-12-14, job terjadwal `issue-invoices` menerbitkan Tagihan setiap tanggal 1 (WIB). Sesudah setiap Tagihan ter-commit, job itu mengantrekan email pemberitahuan bahwa Tagihan sudah terbit (`invoice-issued`) ke Penanggung Jawab Unit. Sejak #352 (PR #353), email itu hanya bisa dimatikan lewat env var `INVOICE_ISSUED_EMAIL_ENABLED` di server production. Akibatnya:
+Per 2026-12-14, job terjadwal `issue-invoices` menerbitkan Tagihan setiap tanggal 1 (WIB). Sesudah setiap Tagihan ter-commit, job itu mengantrekan email pemberitahuan bahwa Tagihan sudah terbit (`invoice-issued`) ke Penanggung Jawab Unit. Sejak #352 (PR #353), email itu hanya bisa dimatikan lewat env var `INVOICE_ISSUED_EMAIL_ENABLED` di server production. **[Dibalik oleh run sakelar-email-v1: env var dihapus (#356); Superuser mengubahnya di `/admin/jobs` (#357).]** Akibatnya:
 
 - Mematikan atau menyalakan email butuh ssh ke server, mengubah `.env`, lalu membuat ulang container `app`. Hanya pemilik yang bisa melakukannya. Kalau container dijalankan ulang dengan perintah yang salah, nilai baru tidak terbaca, dan tidak ada yang memberi tahu.
-- Perubahannya tidak tercatat di Audit Log, jadi tidak ada jejak siapa yang mematikan email dan kapan.
-- Tidak ada layar yang menunjukkan bahwa email sedang mati. Tandanya hanya baris peringatan di log container, dan baris itu baru muncul sesudah run.
+- Perubahannya tidak tercatat di Audit Log, jadi tidak ada jejak siapa yang mematikan email dan kapan. **[Dibalik oleh run sakelar-email-v1: setiap perubahan dicatat sebagai `complex_setting_changed` (#357).]**
+- **[Dibalik oleh run sakelar-email-v1: `/admin/jobs` menampilkan "Email Tagihan: Menyala/Mati" (#356).]** Tidak ada layar yang menunjukkan bahwa email sedang mati. Tandanya hanya baris peringatan di log container, dan baris itu baru muncul sesudah run.
 - Per 2026-12-14, production mematikan email itu lewat env var.
 
-Konsep ini juga belum punya nama di glossary. Permintaan awal menyebutnya "email reminder Tagihan bulanan", padahal email ini memberi tahu bahwa Tagihan sudah terbit, bukan mengingatkan. Per 2026-12-14 aplikasi tidak mengirim email pengingat atau jatuh tempo apa pun.
+Konsep ini juga belum punya nama di glossary. **[Dibalik oleh run sakelar-email-v1: `CONTEXT.md` memuat Email Tagihan dan Pengaturan Komplek (#356).]** Permintaan awal menyebutnya "email reminder Tagihan bulanan", padahal email ini memberi tahu bahwa Tagihan sudah terbit, bukan mengingatkan. Per 2026-12-14 aplikasi tidak mengirim email pengingat atau jatuh tempo apa pun.
 
 ## Solution
 
