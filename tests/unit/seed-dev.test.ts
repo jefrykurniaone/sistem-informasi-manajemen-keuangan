@@ -20,6 +20,12 @@ import { JOB_RUN_STATUS, jobRuns } from '#lib/server/db/schema/scheduler.ts';
 import { units } from '#lib/server/db/schema/unit.ts';
 import { FakeClock, FakeFileStore } from '#lib/server/ports/fakes.ts';
 import { cashBook } from '#lib/server/services/cash/balance.ts';
+import {
+	COMPLEX_SETTING_KEYS,
+	complexSettingDefinition,
+	INVOICE_ISSUED_EMAIL_SETTING_KEY
+} from '#lib/server/services/complex-settings/index.ts';
+import { overwriteComplexSetting } from '#lib/server/services/complex-settings/test-helpers.ts';
 import { openInvoicesOfUnit } from '#lib/server/services/dues/allocation.ts';
 import { creditBalanceOfUnit } from '#lib/server/services/dues/credit-balance.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
@@ -86,7 +92,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
-	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: false });
+	await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -249,10 +255,15 @@ describe('the reset list', () => {
 		expect(secondCounts.systemCashCategories).toBe(2);
 	});
 
-	it('keeps the single Pengaturan Komplek row and puts every column back to its default', async () => {
-		expect(await testDb.db.select().from(complexSettings)).toEqual([
-			{ id: 1, invoiceIssuedEmailEnabled: true }
-		]);
+	it('keeps one Pengaturan Komplek row per registry key and puts each back to its default', async () => {
+		const rows = await testDb.db.select().from(complexSettings).orderBy(complexSettings.key);
+
+		expect(rows).toEqual(
+			[...COMPLEX_SETTING_KEYS]
+				.sort()
+				.map((key) => ({ key, value: complexSettingDefinition(key).defaultValue }))
+		);
+		expect(rows).toContainEqual({ key: INVOICE_ISSUED_EMAIL_SETTING_KEY, value: true });
 	});
 });
 

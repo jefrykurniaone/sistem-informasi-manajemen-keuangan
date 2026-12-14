@@ -20,12 +20,12 @@ import {
 	type JobSummary
 } from '#lib/server/scheduler/index.ts';
 import {
-	readInvoiceIssuedEmailLastChange,
-	readInvoiceIssuedEmailSetting,
-	setInvoiceIssuedEmailEnabled,
-	type ComplexSettingLastChange,
-	type InvoiceIssuedEmailChange,
-	type InvoiceIssuedEmailSetting
+	getComplexSetting,
+	getComplexSettingLastChange,
+	INVOICE_ISSUED_EMAIL_SETTING_KEY,
+	setComplexSetting,
+	type ComplexSettingChange,
+	type ComplexSettingLastChange
 } from '#lib/server/services/complex-settings/index.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
 import {
@@ -50,15 +50,19 @@ export const load: PageServerLoad = async ({ locals }) => {
 			registry: applicationJobs,
 			actorId: user.id
 		});
-		const invoiceIssuedEmail = await readInvoiceIssuedEmailSetting(db, user.id);
-		const lastChange = await readInvoiceIssuedEmailLastChange(db, user.id);
+		const isEnabled = await getComplexSetting(db, user.id, INVOICE_ISSUED_EMAIL_SETTING_KEY);
+		const lastChange = await getComplexSettingLastChange(
+			db,
+			user.id,
+			INVOICE_ISSUED_EMAIL_SETTING_KEY
+		);
 		const locale = getLocale();
 		return {
 			jobs: jobs.map((job) => jobView(job, locale)),
 			invoiceIssuedEmail: {
 				jobName: INVOICE_ISSUANCE_JOB_NAME,
-				isEnabled: invoiceIssuedEmail.isEnabled,
-				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale),
+				isEnabled,
+				status: describeInvoiceIssuedEmail(isEnabled, locale),
 				lastChange: describeLastChange(lastChange, locale)
 			}
 		};
@@ -113,7 +117,11 @@ export const actions: Actions = {
 		const isEnabled = target === INVOICE_ISSUED_EMAIL_VALUE_ENABLED;
 		const { db, clock } = productionDependencies();
 		try {
-			const change = await setInvoiceIssuedEmailEnabled(db, clock, { actorId: user.id, isEnabled });
+			const change = await setComplexSetting(db, clock, {
+				actorId: user.id,
+				key: INVOICE_ISSUED_EMAIL_SETTING_KEY,
+				value: isEnabled
+			});
 			return { message: describeInvoiceIssuedEmailChange(change) };
 		} catch (caught) {
 			throwRouteError(caught, PAGE);
@@ -165,11 +173,8 @@ const NUMBER_FORMAT: Readonly<Record<InterfaceLocale, Intl.NumberFormat>> = {
 	en: new Intl.NumberFormat('en-US')
 };
 
-function describeInvoiceIssuedEmail(
-	setting: InvoiceIssuedEmailSetting,
-	locale: InterfaceLocale
-): string {
-	if (setting.isEnabled) {
+function describeInvoiceIssuedEmail(isEnabled: boolean, locale: InterfaceLocale): string {
+	if (isEnabled) {
 		return m.adminJobs_invoiceIssuedEmail_on({}, { locale });
 	}
 	return m.adminJobs_invoiceIssuedEmail_off({}, { locale });
@@ -278,13 +283,15 @@ function describeLastChange(
 	return m.adminJobs_invoiceIssuedEmail_lastChanged(subject, { locale });
 }
 
-function describeInvoiceIssuedEmailChange(change: InvoiceIssuedEmailChange): string {
+function describeInvoiceIssuedEmailChange(
+	change: ComplexSettingChange<typeof INVOICE_ISSUED_EMAIL_SETTING_KEY>
+): string {
 	if (!change.isChanged) {
-		return change.isEnabled
+		return change.value
 			? m.adminJobs_invoiceIssuedEmail_alreadyOn()
 			: m.adminJobs_invoiceIssuedEmail_alreadyOff();
 	}
-	return change.isEnabled
+	return change.value
 		? m.adminJobs_invoiceIssuedEmail_switchedOn()
 		: m.adminJobs_invoiceIssuedEmail_switchedOff();
 }

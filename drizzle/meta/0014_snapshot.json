@@ -1,5 +1,5 @@
 {
-	"id": "dcfe971d-1e8f-40d9-87aa-3c86d227db46",
+	"id": "88618a8a-a048-479d-833c-47e482d3420c",
 	"prevId": "41e3a078-3115-45a6-ab0a-9d286ee7573b",
 	"version": "7",
 	"dialect": "postgresql",
@@ -1301,18 +1301,17 @@
 			"name": "complex_settings",
 			"schema": "",
 			"columns": {
-				"id": {
-					"name": "id",
-					"type": "smallint",
+				"key": {
+					"name": "key",
+					"type": "text",
 					"primaryKey": true,
 					"notNull": true
 				},
-				"invoice_issued_email_enabled": {
-					"name": "invoice_issued_email_enabled",
-					"type": "boolean",
+				"value": {
+					"name": "value",
+					"type": "jsonb",
 					"primaryKey": false,
-					"notNull": true,
-					"default": true
+					"notNull": true
 				}
 			},
 			"indexes": {},
@@ -1320,12 +1319,7 @@
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"policies": {},
-			"checkConstraints": {
-				"complex_settings_single_row_check": {
-					"name": "complex_settings_single_row_check",
-					"value": "\"complex_settings\".\"id\" = 1"
-				}
-			},
+			"checkConstraints": {},
 			"isRLSEnabled": false
 		},
 		"public.dues_rates": {

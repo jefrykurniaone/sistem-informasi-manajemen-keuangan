@@ -1,6 +1,6 @@
 import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { getTableColumns, sql, type SQL } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { civilDayOf, civilMonthOf } from '../src/lib/time';
 import { rupiah } from '../src/lib/money';
 import { createAuth, readAuthSecret, readOrigin, type Auth } from '../src/lib/server/auth';
@@ -29,6 +29,10 @@ import {
 	createComplaint,
 	withdrawComplaint
 } from '../src/lib/server/services/complaint';
+import {
+	COMPLEX_SETTING_KEYS,
+	complexSettingDefinition
+} from '../src/lib/server/services/complex-settings/registry';
 import { describeIssuance } from '../src/lib/server/services/dues/issuance';
 import { invoiceIssuanceJob } from '../src/lib/server/services/dues/jobs';
 import { recordPayment } from '../src/lib/server/services/dues/payment';
@@ -410,15 +414,13 @@ async function resetDatabase(db: Database): Promise<void> {
 	await db.transaction(async (transaction) => {
 		await transaction.execute(sql.raw(`truncate table ${tableList} cascade`));
 		await transaction.execute(sql.raw('delete from "cash_categories" where "system_key" is null'));
-		await transaction.update(complexSettings).set(complexSettingsDefaults());
+		for (const key of COMPLEX_SETTING_KEYS) {
+			await transaction
+				.update(complexSettings)
+				.set({ value: complexSettingDefinition(key).defaultValue })
+				.where(eq(complexSettings.key, key));
+		}
 	});
-}
-
-function complexSettingsDefaults(): Record<string, SQL> {
-	const settingKeys = Object.entries(getTableColumns(complexSettings))
-		.filter(([, column]) => !column.primary)
-		.map(([key]) => key);
-	return Object.fromEntries(settingKeys.map((key) => [key, sql`default`]));
 }
 
 /**
