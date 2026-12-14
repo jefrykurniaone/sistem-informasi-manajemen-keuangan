@@ -63,9 +63,9 @@
 	</form>
 
 	<p class="text-sm text-muted-foreground">
-		<a class="underline underline-offset-4" href={resolve('forgot-password')}
-			>{m.login_forgotPasswordLink()}</a
-		>
+		<a class="underline underline-offset-4" href={resolve('forgot-password')}>
+			{m.login_forgotPasswordLink()}
+		</a>
 		&middot;
 		<a class="underline underline-offset-4" href={resolve('register')}>{m.login_registerLink()}</a>
 	</p>
