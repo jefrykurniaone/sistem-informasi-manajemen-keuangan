@@ -47,26 +47,6 @@ import {
 	UNPAID_UNIT_LABELS
 } from '../../scripts/seed-data';
 
-/**
- * `scripts/seed-dev.ts`, proved against a real schema.
- *
- * ## Why the clock is pinned to the twentieth
- *
- * A Tagihan falls due on the fifth of its month, and `listOverdueUnits` calls a house menunggak only
- * once that day has passed. A test reading the system clock would therefore assert "three houses are
- * overdue" successfully for twenty-five days a month and fail for the first five — a test that knows
- * what day it is, which is exactly what `src/lib/server/ports/clock.ts` says a fake clock exists to
- * prevent. `2026-09-20T03:00:00Z` is 10.00 WIB on the twentieth, so the whole Data Contoh lands in
- * `2026-09` and every due date in it is in the past.
- *
- * ## The file store
- *
- * `FakeFileStore`, not the repository's `storage/`. It keeps the bytes in a `Map` and signs links
- * with the same functions the real store uses, so nothing here writes to disk and there is no
- * directory to clean up afterwards — and `seedDevelopmentData` is given no `storageRoot`, so the
- * step that empties one never runs.
- */
-
 const testDb = testDatabase();
 
 /** 10.00 WIB on 20 September 2026 — see this file's doc comment. */
