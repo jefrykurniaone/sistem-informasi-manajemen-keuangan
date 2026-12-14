@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rupiah } from '#lib/money.ts';
 import { user } from '#lib/server/db/schema/auth.ts';
 import { ROLE, userRoles } from '#lib/server/db/schema/authz.ts';
-import { complexSettings } from '#lib/server/db/schema/complex-settings.ts';
 import { duesRates } from '#lib/server/db/schema/dues-rate.ts';
 import { emailQueue } from '#lib/server/db/schema/email.ts';
 import { invoices } from '#lib/server/db/schema/invoice.ts';
@@ -16,6 +15,11 @@ import { testDatabase } from '#lib/server/db/test-helpers.ts';
 import { INVOICE_ISSUED_KIND } from '#lib/server/email/templates/invoice-issued.ts';
 import { FakeClock } from '#lib/server/ports/fakes.ts';
 import { JOB_OUTCOME, JobRegistry, runJob, triggerJob } from '#lib/server/scheduler/index.ts';
+import { INVOICE_ISSUED_EMAIL_SETTING_KEY } from '#lib/server/services/complex-settings/index.ts';
+import {
+	overwriteComplexSetting,
+	restoreComplexSettingDefaults
+} from '#lib/server/services/complex-settings/test-helpers.ts';
 import { describeSwitchedOffEmails } from '#lib/server/services/dues/invoice-email-switch.ts';
 import {
 	issueInvoicesForPeriod,
@@ -38,7 +42,7 @@ afterEach(() => {
 });
 
 beforeEach(async () => {
-	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: true });
+	await restoreComplexSettingDefaults(testDb.db);
 	await testDb.db.delete(invoices);
 	await testDb.db.delete(occupancies);
 	await testDb.db.delete(units);
@@ -170,7 +174,7 @@ describe('issuing with the invoice-issued email switched off', () => {
 
 describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek', () => {
 	it('issues every Tagihan, queues no email and warns about Pengaturan Komplek when it is off', async () => {
-		await switchInvoiceIssuedEmail(false);
+		await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 		await insertRate();
 		const units = [await insertUnitWithPrimaryOccupant(), await insertUnitWithPrimaryOccupant()];
 		const logs = captureConsole();
@@ -192,7 +196,7 @@ describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek',
 	});
 
 	it('records every invoiced Unit as email-switched-off in the run summary', async () => {
-		await switchInvoiceIssuedEmail(false);
+		await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 		await insertRate();
 		const unit = await insertUnitWithPrimaryOccupant();
 		const reported: InvoiceIssuanceSummary[] = [];
@@ -239,7 +243,7 @@ describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek',
 		const job = invoiceIssuanceJob({ report: () => undefined });
 		const registry = new JobRegistry();
 		registry.register(job);
-		await switchInvoiceIssuedEmail(false);
+		await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 
 		const manual = await triggerJob({
 			db: testDb.db,
@@ -252,7 +256,7 @@ describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek',
 		expect(manual?.outcome).toBe(JOB_OUTCOME.succeeded);
 		expect(await invoiceIssuedEmailCount()).toBe(0);
 
-		await switchInvoiceIssuedEmail(true);
+		await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, true);
 		await insertUnitWithPrimaryOccupant();
 		await testDb.db.delete(jobRuns);
 		const scheduled = await runJob({ db: testDb.db, clock: new FakeClock(DURING_PERIOD), job });
@@ -262,10 +266,6 @@ describe('the issue-invoices job reading Email Tagihan from Pengaturan Komplek',
 		expect(await invoiceIssuedEmailCount()).toBe(1);
 	});
 });
-
-async function switchInvoiceIssuedEmail(isEnabled: boolean): Promise<void> {
-	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: isEnabled });
-}
 
 async function insertSuperuser(): Promise<string> {
 	const userId = randomUUID();

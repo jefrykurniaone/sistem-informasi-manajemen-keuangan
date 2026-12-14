@@ -12,7 +12,7 @@ import {
 	issueInvoicesForPeriod,
 	type InvoiceIssuanceSummary
 } from './issuance';
-import { isInvoiceIssuedEmailEnabled } from '../complex-settings';
+import { INVOICE_ISSUED_EMAIL_SETTING_KEY, readComplexSetting } from '../complex-settings';
 import { describeSwitchedOffEmails } from './invoice-email-switch';
 
 /**
@@ -88,7 +88,7 @@ export function invoiceIssuanceJob(settings: InvoiceIssuanceJobSettings = {}): J
 		run: async ({ db, clock, period }) => {
 			report(
 				await issueInvoicesForPeriod(db, clock, period, {
-					isInvoiceEmailEnabled: await isInvoiceIssuedEmailEnabled(db)
+					isInvoiceEmailEnabled: await readComplexSetting(db, INVOICE_ISSUED_EMAIL_SETTING_KEY)
 				})
 			);
 		},

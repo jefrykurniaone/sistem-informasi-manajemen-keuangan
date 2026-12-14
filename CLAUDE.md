@@ -39,6 +39,8 @@ data that stays outside this repository.
   `src/lib/server/authz.ts`: a denial becomes `error(403)`, a broken rule `fail(400)`.
 - A scheduled job is registered by its owning module's idempotent `register…Jobs` and composed in
   `hooks.server.ts`. A job name is permanent.
+- A Pengaturan Komplek key is permanent. A new setting is one registry entry plus a migration that
+  inserts its row with the default.
 
 ## Language
 

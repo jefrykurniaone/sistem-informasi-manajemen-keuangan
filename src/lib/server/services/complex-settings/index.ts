@@ -3,24 +3,30 @@ import { auditEntriesFor, recordAuditEntry } from '../../audit';
 import { ACTION, requirePermission, type DatabaseWriter, type Transaction } from '../../authz';
 import type { Database } from '../../db';
 import { user } from '../../db/schema/auth';
-import {
-	COMPLEX_SETTINGS_ROW_ID,
-	complexSettings,
-	type ComplexSettings
-} from '../../db/schema/complex-settings';
+import { complexSettings } from '../../db/schema/complex-settings';
 import type { Clock } from '../../ports/clock';
+import {
+	complexSettingDefinition,
+	type ComplexSettingKey,
+	type ComplexSettingValue
+} from './registry';
 
-export interface InvoiceIssuedEmailSetting {
-	readonly isEnabled: boolean;
-}
+export {
+	COMPLEX_SETTING_KEYS,
+	INVOICE_ISSUED_EMAIL_SETTING_KEY,
+	complexSettingDefinition,
+	type ComplexSettingKey,
+	type ComplexSettingValue
+} from './registry';
 
-export interface SetInvoiceIssuedEmailRequest {
+export interface SetComplexSettingRequest<Key extends ComplexSettingKey> {
 	readonly actorId: string;
-	readonly isEnabled: boolean;
+	readonly key: Key;
+	readonly value: ComplexSettingValue<Key>;
 }
 
-export interface InvoiceIssuedEmailChange {
-	readonly isEnabled: boolean;
+export interface ComplexSettingChange<Key extends ComplexSettingKey> {
+	readonly value: ComplexSettingValue<Key>;
 	readonly isChanged: boolean;
 }
 
@@ -32,57 +38,61 @@ export interface ComplexSettingLastChange {
 
 export const COMPLEX_SETTING_CHANGED_ACTION = 'complex_setting_changed';
 
-export const INVOICE_ISSUED_EMAIL_SETTING_TARGET = 'invoice_issued_email_enabled';
-
-const MISSING_ROW_MESSAGE =
-	'The complex_settings row is missing. It is inserted by drizzle/0014_complex_settings.sql; the migrations have not all run.';
-
-export async function isInvoiceIssuedEmailEnabled(db: DatabaseWriter): Promise<boolean> {
-	const settings = await readComplexSettings(db);
-	return settings.invoiceIssuedEmailEnabled;
-}
-
-export async function readInvoiceIssuedEmailSetting(
+export async function readComplexSetting<Key extends ComplexSettingKey>(
 	db: DatabaseWriter,
-	actorId: string
-): Promise<InvoiceIssuedEmailSetting> {
-	await requirePermission(db, actorId, ACTION.manageComplexSettings);
-	return { isEnabled: await isInvoiceIssuedEmailEnabled(db) };
+	key: Key
+): Promise<ComplexSettingValue<Key>> {
+	const [row] = await db
+		.select({ value: complexSettings.value })
+		.from(complexSettings)
+		.where(eq(complexSettings.key, key));
+	return parseStoredSetting(key, row);
 }
 
-export async function setInvoiceIssuedEmailEnabled(
+export async function getComplexSetting<Key extends ComplexSettingKey>(
+	db: DatabaseWriter,
+	actorId: string,
+	key: Key
+): Promise<ComplexSettingValue<Key>> {
+	await requirePermission(db, actorId, ACTION.manageComplexSettings);
+	return readComplexSetting(db, key);
+}
+
+export async function setComplexSetting<Key extends ComplexSettingKey>(
 	db: Database,
 	clock: Clock,
-	request: SetInvoiceIssuedEmailRequest
-): Promise<InvoiceIssuedEmailChange> {
+	request: SetComplexSettingRequest<Key>
+): Promise<ComplexSettingChange<Key>> {
+	requireAcceptedValue(request.key, request.value);
 	return db.transaction(async (transaction) => {
 		await requirePermission(transaction, request.actorId, ACTION.manageComplexSettings);
-		const settings = await lockComplexSettings(transaction);
-		if (settings.invoiceIssuedEmailEnabled === request.isEnabled) {
-			return { isEnabled: request.isEnabled, isChanged: false };
+		const stored = await lockComplexSetting(transaction, request.key);
+		if (stored === request.value) {
+			return { value: request.value, isChanged: false };
 		}
 
 		await transaction
 			.update(complexSettings)
-			.set({ invoiceIssuedEmailEnabled: request.isEnabled })
-			.where(eq(complexSettings.id, COMPLEX_SETTINGS_ROW_ID));
+			.set({ value: request.value })
+			.where(eq(complexSettings.key, request.key));
 		await recordAuditEntry(transaction, clock, {
 			actorId: request.actorId,
 			action: COMPLEX_SETTING_CHANGED_ACTION,
-			targetId: INVOICE_ISSUED_EMAIL_SETTING_TARGET,
-			before: { value: settings.invoiceIssuedEmailEnabled },
-			after: { value: request.isEnabled }
+			targetId: request.key,
+			before: { value: stored },
+			after: { value: request.value }
 		});
-		return { isEnabled: request.isEnabled, isChanged: true };
+		return { value: request.value, isChanged: true };
 	});
 }
 
-export async function readInvoiceIssuedEmailLastChange(
+export async function getComplexSettingLastChange(
 	db: DatabaseWriter,
-	actorId: string
+	actorId: string,
+	key: ComplexSettingKey
 ): Promise<ComplexSettingLastChange | undefined> {
 	await requirePermission(db, actorId, ACTION.manageComplexSettings);
-	const [latest] = await auditEntriesFor(db, INVOICE_ISSUED_EMAIL_SETTING_TARGET);
+	const [latest] = await auditEntriesFor(db, key);
 	if (!latest) {
 		return undefined;
 	}
@@ -97,26 +107,41 @@ export async function readInvoiceIssuedEmailLastChange(
 	};
 }
 
-async function readComplexSettings(db: DatabaseWriter): Promise<ComplexSettings> {
-	const [settings] = await db
-		.select()
+async function lockComplexSetting<Key extends ComplexSettingKey>(
+	transaction: Transaction,
+	key: Key
+): Promise<ComplexSettingValue<Key>> {
+	const [row] = await transaction
+		.select({ value: complexSettings.value })
 		.from(complexSettings)
-		.where(eq(complexSettings.id, COMPLEX_SETTINGS_ROW_ID));
-	return requireSettingsRow(settings);
-}
-
-async function lockComplexSettings(transaction: Transaction): Promise<ComplexSettings> {
-	const [settings] = await transaction
-		.select()
-		.from(complexSettings)
-		.where(eq(complexSettings.id, COMPLEX_SETTINGS_ROW_ID))
+		.where(eq(complexSettings.key, key))
 		.for('update');
-	return requireSettingsRow(settings);
+	return parseStoredSetting(key, row);
 }
 
-function requireSettingsRow(settings: ComplexSettings | undefined): ComplexSettings {
-	if (!settings) {
-		throw new Error(MISSING_ROW_MESSAGE);
+function parseStoredSetting<Key extends ComplexSettingKey>(
+	key: Key,
+	row: { readonly value: unknown } | undefined
+): ComplexSettingValue<Key> {
+	const definition = complexSettingDefinition(key);
+	if (!row) {
+		throw new Error(
+			`Complex setting "${key}" has no row in complex_settings. It is inserted by ${definition.migration}; the migrations have not all run.`
+		);
 	}
-	return settings;
+	const value = definition.parse(row.value);
+	if (value === undefined) {
+		throw new Error(
+			`Complex setting "${key}" holds ${JSON.stringify(row.value)}, which its registry entry cannot parse.`
+		);
+	}
+	return value;
+}
+
+function requireAcceptedValue(key: ComplexSettingKey, value: unknown): void {
+	if (complexSettingDefinition(key).parse(value) === undefined) {
+		throw new Error(
+			`Complex setting "${key}" cannot be set to ${JSON.stringify(value)}, which its registry entry cannot parse.`
+		);
+	}
 }

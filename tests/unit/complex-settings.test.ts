@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PermissionDeniedError } from '#lib/errors.ts';
 import { auditEntriesFor } from '#lib/server/audit.ts';
 import { createConnection, readDatabaseUrl } from '#lib/server/db/index.ts';
@@ -11,30 +11,30 @@ import { testDatabase } from '#lib/server/db/test-helpers.ts';
 import { FakeClock } from '#lib/server/ports/fakes.ts';
 import {
 	COMPLEX_SETTING_CHANGED_ACTION,
-	INVOICE_ISSUED_EMAIL_SETTING_TARGET,
-	isInvoiceIssuedEmailEnabled,
-	readInvoiceIssuedEmailLastChange,
-	readInvoiceIssuedEmailSetting,
-	setInvoiceIssuedEmailEnabled
+	COMPLEX_SETTING_KEYS,
+	complexSettingDefinition,
+	getComplexSetting,
+	getComplexSettingLastChange,
+	INVOICE_ISSUED_EMAIL_SETTING_KEY,
+	readComplexSetting,
+	setComplexSetting
 } from '#lib/server/services/complex-settings/index.ts';
+import {
+	overwriteComplexSetting,
+	restoreComplexSettingDefaults
+} from '#lib/server/services/complex-settings/test-helpers.ts';
 
 const testDb = testDatabase();
 
 const CREATED_AT = new Date('2026-03-01T03:00:00.000Z');
 const FIRST_CHANGE_AT = new Date('2026-12-14T02:00:00.000Z');
 const SECOND_CHANGE_AT = new Date('2026-12-14T05:30:00.000Z');
-const SINGLE_ROW_ID = 1;
 const WAIT_TIMEOUT_MILLISECONDS = 10_000;
 const POLL_MILLISECONDS = 20;
+const KEY = INVOICE_ISSUED_EMAIL_SETTING_KEY;
 
-beforeEach(async () => {
-	await testDb.db
-		.insert(complexSettings)
-		.values({ id: SINGLE_ROW_ID })
-		.onConflictDoUpdate({
-			target: complexSettings.id,
-			set: { invoiceIssuedEmailEnabled: true }
-		});
+afterEach(async () => {
+	await restoreComplexSettingDefaults(testDb.db);
 });
 
 async function insertUser(name: string): Promise<string> {
@@ -56,12 +56,16 @@ async function insertUserWithRole(name: string, role: Role): Promise<string> {
 	return id;
 }
 
-async function switchInvoiceIssuedEmail(isEnabled: boolean): Promise<void> {
-	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: isEnabled });
+async function insertAdminAndResident(): Promise<readonly string[]> {
+	return [await insertUserWithRole('Bendahara', ROLE.admin), await insertUser('Warga Biasa')];
 }
 
 async function settingAuditCount(): Promise<number> {
-	return (await auditEntriesFor(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_TARGET)).length;
+	return (await auditEntriesFor(testDb.db, KEY)).length;
+}
+
+function switchOff(actorId: string, at: Date = FIRST_CHANGE_AT) {
+	return setComplexSetting(testDb.db, new FakeClock(at), { actorId, key: KEY, value: false });
 }
 
 async function connectToSchema() {
@@ -96,92 +100,87 @@ async function waitUntilWaitingOn(blockerPid: number): Promise<void> {
 }
 
 describe('the complex_settings table after the migrations', () => {
-	it('holds exactly one row, with Email Tagihan switched on', async () => {
-		expect(await testDb.db.select().from(complexSettings)).toEqual([
-			{ id: SINGLE_ROW_ID, invoiceIssuedEmailEnabled: true }
-		]);
+	it('holds exactly one row per registry key, each at its registry default', async () => {
+		const rows = await testDb.db.select().from(complexSettings).orderBy(complexSettings.key);
+
+		expect(rows).toEqual(
+			[...COMPLEX_SETTING_KEYS]
+				.sort()
+				.map((key) => ({ key, value: complexSettingDefinition(key).defaultValue }))
+		);
+		expect(rows).toContainEqual({ key: 'invoice_issued_email_enabled', value: true });
 	});
 
-	it('refuses a second row under another id', async () => {
+	it('refuses a second row under a key that already has one', async () => {
 		await expect(
-			testDb.db.insert(complexSettings).values({ id: SINGLE_ROW_ID + 1 })
-		).rejects.toMatchObject({ cause: { constraint: 'complex_settings_single_row_check' } });
-	});
-
-	it('refuses a second row under the same id', async () => {
-		await expect(
-			testDb.db.insert(complexSettings).values({ id: SINGLE_ROW_ID })
+			testDb.db.insert(complexSettings).values({ key: KEY, value: false })
 		).rejects.toMatchObject({ cause: { constraint: 'complex_settings_pkey' } });
 	});
 });
 
-describe('isInvoiceIssuedEmailEnabled', () => {
-	it('answers true by default', async () => {
-		expect(await isInvoiceIssuedEmailEnabled(testDb.db)).toBe(true);
+describe('readComplexSetting', () => {
+	it('answers the stored value, typed by the registry', async () => {
+		expect(await readComplexSetting(testDb.db, KEY)).toBe(true);
+
+		await overwriteComplexSetting(testDb.db, KEY, false);
+
+		expect(await readComplexSetting(testDb.db, KEY)).toBe(false);
 	});
 
-	it('answers false once the row says so', async () => {
-		await switchInvoiceIssuedEmail(false);
+	it('fails naming the key and the value when the stored value has the wrong type', async () => {
+		await testDb.db.execute(
+			sql`update complex_settings set value = '"ya"'::jsonb where key = ${KEY}`
+		);
 
-		expect(await isInvoiceIssuedEmailEnabled(testDb.db)).toBe(false);
+		await expect(readComplexSetting(testDb.db, KEY)).rejects.toThrow(
+			'Complex setting "invoice_issued_email_enabled" holds "ya"'
+		);
 	});
 
-	it('refuses to guess when the row is missing', async () => {
-		await testDb.db.delete(complexSettings);
+	it('fails naming the key and its migration when the row is missing', async () => {
+		await testDb.db.delete(complexSettings).where(eq(complexSettings.key, KEY));
 
-		await expect(isInvoiceIssuedEmailEnabled(testDb.db)).rejects.toThrow(
-			'The complex_settings row is missing.'
+		await expect(readComplexSetting(testDb.db, KEY)).rejects.toThrow(
+			'Complex setting "invoice_issued_email_enabled" has no row in complex_settings. It is inserted by drizzle/0014_complex_settings.sql'
 		);
 	});
 });
 
-describe('readInvoiceIssuedEmailSetting', () => {
-	it('lets a superuser read Email Tagihan', async () => {
+describe('getComplexSetting', () => {
+	it('lets a superuser read a setting', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
-		await switchInvoiceIssuedEmail(false);
+		await overwriteComplexSetting(testDb.db, KEY, false);
 
-		expect(await readInvoiceIssuedEmailSetting(testDb.db, superuserId)).toEqual({
-			isEnabled: false
-		});
+		expect(await getComplexSetting(testDb.db, superuserId, KEY)).toBe(false);
 	});
 
-	it('refuses an admin who is not a superuser', async () => {
-		const adminId = await insertUserWithRole('Bendahara', ROLE.admin);
-
-		await expect(readInvoiceIssuedEmailSetting(testDb.db, adminId)).rejects.toThrow(
-			PermissionDeniedError
-		);
-	});
-
-	it('refuses a Warga', async () => {
-		const residentId = await insertUser('Warga Biasa');
-
-		await expect(readInvoiceIssuedEmailSetting(testDb.db, residentId)).rejects.toThrow(
-			PermissionDeniedError
-		);
+	it('refuses an admin who is not a superuser, and a Warga', async () => {
+		for (const actorId of await insertAdminAndResident()) {
+			await expect(getComplexSetting(testDb.db, actorId, KEY)).rejects.toThrow(
+				PermissionDeniedError
+			);
+		}
 	});
 });
 
-describe('readInvoiceIssuedEmailLastChange', () => {
-	it('answers nothing while Email Tagihan has never been changed', async () => {
+describe('getComplexSettingLastChange', () => {
+	it('answers nothing while the setting has never been changed', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Pertama', ROLE.superuser);
 
-		expect(await readInvoiceIssuedEmailLastChange(testDb.db, superuserId)).toBeUndefined();
+		expect(await getComplexSettingLastChange(testDb.db, superuserId, KEY)).toBeUndefined();
 	});
 
 	it('answers the actor and the instant of the latest change', async () => {
 		const firstId = await insertUserWithRole('Pengurus Lama', ROLE.superuser);
 		const latestId = await insertUserWithRole('Pengurus Baru', ROLE.superuser);
-		await setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
-			actorId: firstId,
-			isEnabled: false
-		});
-		await setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(SECOND_CHANGE_AT), {
+		await switchOff(firstId);
+		await setComplexSetting(testDb.db, new FakeClock(SECOND_CHANGE_AT), {
 			actorId: latestId,
-			isEnabled: true
+			key: KEY,
+			value: true
 		});
 
-		expect(await readInvoiceIssuedEmailLastChange(testDb.db, firstId)).toEqual({
+		expect(await getComplexSettingLastChange(testDb.db, firstId, KEY)).toEqual({
 			actorId: latestId,
 			actorName: 'Pengurus Baru',
 			changedAt: SECOND_CHANGE_AT
@@ -189,46 +188,32 @@ describe('readInvoiceIssuedEmailLastChange', () => {
 	});
 
 	it('refuses an admin who is not a superuser, and a Warga', async () => {
-		const adminId = await insertUserWithRole('Bendahara', ROLE.admin);
-		const residentId = await insertUser('Warga Biasa');
-
-		for (const actorId of [adminId, residentId]) {
-			await expect(readInvoiceIssuedEmailLastChange(testDb.db, actorId)).rejects.toThrow(
+		for (const actorId of await insertAdminAndResident()) {
+			await expect(getComplexSettingLastChange(testDb.db, actorId, KEY)).rejects.toThrow(
 				PermissionDeniedError
 			);
 		}
 	});
 });
 
-describe('setInvoiceIssuedEmailEnabled', () => {
-	it('switches Email Tagihan off, and the next read answers off', async () => {
+describe('setComplexSetting', () => {
+	it('changes the value, and the next read answers the new one', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
 
-		expect(
-			await setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
-				actorId: superuserId,
-				isEnabled: false
-			})
-		).toEqual({ isEnabled: false, isChanged: true });
-		expect(await readInvoiceIssuedEmailSetting(testDb.db, superuserId)).toEqual({
-			isEnabled: false
-		});
+		expect(await switchOff(superuserId)).toEqual({ value: false, isChanged: true });
+		expect(await getComplexSetting(testDb.db, superuserId, KEY)).toBe(false);
 	});
 
 	it('records exactly one audit entry with the value before and after', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
 		const countBefore = await settingAuditCount();
 
-		await setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(SECOND_CHANGE_AT), {
-			actorId: superuserId,
-			isEnabled: false
-		});
+		await switchOff(superuserId, SECOND_CHANGE_AT);
 
-		const entries = await auditEntriesFor(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_TARGET);
+		const entries = await auditEntriesFor(testDb.db, KEY);
 		expect(entries).toHaveLength(countBefore + 1);
 		expect(entries.filter((entry) => entry.actorId === superuserId)).toMatchObject([
 			{
-				actorId: superuserId,
 				action: COMPLEX_SETTING_CHANGED_ACTION,
 				targetId: 'invoice_issued_email_enabled',
 				before: { value: true },
@@ -238,60 +223,69 @@ describe('setInvoiceIssuedEmailEnabled', () => {
 		]);
 	});
 
-	it('writes nothing when the state sent is the state stored', async () => {
+	it('writes nothing when the value sent is the value stored', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
 		const countBefore = await settingAuditCount();
 
 		expect(
-			await setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
+			await setComplexSetting(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
 				actorId: superuserId,
-				isEnabled: true
+				key: KEY,
+				value: true
 			})
-		).toEqual({ isEnabled: true, isChanged: false });
+		).toEqual({ value: true, isChanged: false });
 		expect(await settingAuditCount()).toBe(countBefore);
-		expect(await isInvoiceIssuedEmailEnabled(testDb.db)).toBe(true);
+		expect(await readComplexSetting(testDb.db, KEY)).toBe(true);
+	});
+
+	it('refuses a value of another type than its registry entry, and writes nothing', async () => {
+		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const countBefore = await settingAuditCount();
+		const request = {
+			actorId: superuserId,
+			key: KEY,
+			value: 'ya'
+		} as const;
+
+		await expect(
+			// @ts-expect-error the registry types Email Tagihan as a boolean, so a string fails check
+			setComplexSetting(testDb.db, new FakeClock(FIRST_CHANGE_AT), request)
+		).rejects.toThrow('Complex setting "invoice_issued_email_enabled" cannot be set to "ya"');
+		expect(await readComplexSetting(testDb.db, KEY)).toBe(true);
+		expect(await settingAuditCount()).toBe(countBefore);
 	});
 
 	it('refuses an admin who is not a superuser, and a Warga, and writes nothing', async () => {
-		const adminId = await insertUserWithRole('Bendahara', ROLE.admin);
-		const residentId = await insertUser('Warga Biasa');
 		const countBefore = await settingAuditCount();
 
-		for (const actorId of [adminId, residentId]) {
-			await expect(
-				setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
-					actorId,
-					isEnabled: false
-				})
-			).rejects.toThrow(PermissionDeniedError);
+		for (const actorId of await insertAdminAndResident()) {
+			await expect(switchOff(actorId)).rejects.toThrow(PermissionDeniedError);
 		}
-		expect(await isInvoiceIssuedEmailEnabled(testDb.db)).toBe(true);
+		expect(await readComplexSetting(testDb.db, KEY)).toBe(true);
 		expect(await settingAuditCount()).toBe(countBefore);
 	});
 
-	it('waits for a concurrent writer holding the row, then reports no change', async () => {
+	it('waits for a concurrent writer holding the row, then follows the state it committed', async () => {
 		const superuserId = await insertUserWithRole('Pengurus Bersamaan', ROLE.superuser);
 		const countBefore = await settingAuditCount();
 		const holder = await connectToSchema();
 		try {
 			await holder.client.query('begin');
-			await holder.client.query('select id from complex_settings where id = $1 for no key update', [
-				SINGLE_ROW_ID
-			]);
+			await holder.client.query(
+				'select key from complex_settings where key = $1 for no key update',
+				[KEY]
+			);
 
-			const change = setInvoiceIssuedEmailEnabled(testDb.db, new FakeClock(FIRST_CHANGE_AT), {
-				actorId: superuserId,
-				isEnabled: false
-			});
+			const change = switchOff(superuserId);
 			await waitUntilWaitingOn(holder.pid);
 
 			await holder.client.query(
-				'update complex_settings set invoice_issued_email_enabled = false where id = $1',
-				[SINGLE_ROW_ID]
+				`update complex_settings set value = 'false'::jsonb where key = $1`,
+				[KEY]
 			);
 			await holder.client.query('commit');
 
-			expect(await change).toEqual({ isEnabled: false, isChanged: false });
+			expect(await change).toEqual({ value: false, isChanged: false });
 		} finally {
 			await holder.release();
 		}

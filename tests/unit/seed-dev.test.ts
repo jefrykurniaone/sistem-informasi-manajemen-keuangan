@@ -20,6 +20,7 @@ import { JOB_RUN_STATUS, jobRuns } from '#lib/server/db/schema/scheduler.ts';
 import { units } from '#lib/server/db/schema/unit.ts';
 import { FakeClock, FakeFileStore } from '#lib/server/ports/fakes.ts';
 import { cashBook } from '#lib/server/services/cash/balance.ts';
+import { overwriteComplexSetting } from '#lib/server/services/complex-settings/test-helpers.ts';
 import { openInvoicesOfUnit } from '#lib/server/services/dues/allocation.ts';
 import { creditBalanceOfUnit } from '#lib/server/services/dues/credit-balance.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
@@ -86,7 +87,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
-	await testDb.db.update(complexSettings).set({ invoiceIssuedEmailEnabled: false });
+	await overwriteComplexSetting(testDb.db, 'invoice_issued_email_enabled', false);
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -239,7 +240,6 @@ describe('the reset list', () => {
 			sql`select table_name as "name" from information_schema.tables
 			    where table_schema = ${testDb.schemaName} and table_type = 'BASE TABLE'`
 		);
-		// The harness's own journal is not part of the application schema.
 		const present = rows.rows.map((row) => row.name).filter((name) => name !== '__migrations__');
 
 		expect([...present].sort()).toEqual([...RESET_TABLES, ...PRESERVED_TABLES].sort());
@@ -249,9 +249,9 @@ describe('the reset list', () => {
 		expect(secondCounts.systemCashCategories).toBe(2);
 	});
 
-	it('keeps the single Pengaturan Komplek row and puts every column back to its default', async () => {
+	it('keeps the Pengaturan Komplek row and puts Email Tagihan back on after it was switched off', async () => {
 		expect(await testDb.db.select().from(complexSettings)).toEqual([
-			{ id: 1, invoiceIssuedEmailEnabled: true }
+			{ key: 'invoice_issued_email_enabled', value: true }
 		]);
 	});
 });
