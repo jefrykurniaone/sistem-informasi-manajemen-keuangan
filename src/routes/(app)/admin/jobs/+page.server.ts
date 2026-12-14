@@ -20,40 +20,16 @@ import {
 	type JobSummary
 } from '#lib/server/scheduler/index.ts';
 import {
+	readInvoiceIssuedEmailLastChange,
 	readInvoiceIssuedEmailSetting,
+	setInvoiceIssuedEmailEnabled,
+	type ComplexSettingLastChange,
+	type InvoiceIssuedEmailChange,
 	type InvoiceIssuedEmailSetting
 } from '#lib/server/services/complex-settings/index.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
 import { formatDateTime, type InterfaceLocale } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-/**
- * The superuser screen for the scheduled jobs: what is registered, what each one is for, what
- * happened to it last time, and a button that runs one now.
- *
- * It follows the shape `src/lib/server/route-action.ts` settled (#318). Nobody who is not signed in
- * reaches the service layer: `requireUser` runs before anything is called, because there would be
- * no caller to name. A `PermissionDeniedError` becomes `error(403, …)` here rather than in the
- * service, which is the route's job; anything else a run of the scheduler throws is rethrown.
- *
- * **Pressing the button takes the same lock a scheduled run takes.** A job that has already run for
- * the period it is in now answers `skipped`, and this page says so instead of running it a second
- * time; see decision 2 in `src/lib/server/scheduler/index.ts`. It does not wait out the backoff a
- * tick keeps after a failure (ticket #218). Only a request this screen could not have produced, a
- * blank or unregistered job name, is a rejected form, `fail(400, …)`; a job that ran and threw is
- * an outcome to report, not a rejected submission.
- *
- * **Every string is made here, in the active language, and `+page.svelte` only renders it**, the
- * way the Beranda's `src/routes/(app)/+page.server.ts` does. Since ticket #218 that covers the job's
- * human name and purpose, periods and instants read in WIB instead of raw markers and ISO stamps,
- * and a missing Tarif explained as a sentence built from the run's own period.
- *
- * **Since ticket #317 every one of those facts comes from the job's definition**, which
- * `listJobsWithLastRun` hands back beside the last run: the title and purpose from
- * `JobDefinition.display`, a period from its schedule's `formatPeriod`, and a failure's sentence
- * from the failure kinds the definition declares, found by `knownFailureOf`. This file no longer
- * keeps words by job name, reads a period marker's shape, or matches an error's name.
- */
 
 /** The 403 for anyone who is not a superuser. The screen has no 404 of its own. */
 const PAGE = { forbidden: m.adminJobs_forbidden } satisfies PageMessages;
@@ -70,12 +46,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 			actorId: user.id
 		});
 		const invoiceIssuedEmail = await readInvoiceIssuedEmailSetting(db, user.id);
+		const lastChange = await readInvoiceIssuedEmailLastChange(db, user.id);
 		const locale = getLocale();
 		return {
 			jobs: jobs.map((job) => jobView(job, locale)),
 			invoiceIssuedEmail: {
 				jobName: INVOICE_ISSUANCE_JOB_NAME,
-				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale)
+				isEnabled: invoiceIssuedEmail.isEnabled,
+				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale),
+				lastChange: describeLastChange(lastChange, locale)
 			}
 		};
 	} catch (caught) {
@@ -116,6 +95,21 @@ export const actions: Actions = {
 			return fail(400, { message: m.adminJobs_unknownJob({ name: jobName }) });
 		}
 		return { message: describeOutcome(job, outcome, getLocale()) };
+	},
+	setInvoiceIssuedEmail: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const target = readText(await request.formData(), 'isEnabled');
+		if (target !== 'true' && target !== 'false') {
+			return fail(400, { message: m.adminJobs_invoiceIssuedEmail_invalidRequest() });
+		}
+		const isEnabled = target === 'true';
+		const { db, clock } = productionDependencies();
+		try {
+			const change = await setInvoiceIssuedEmailEnabled(db, clock, { actorId: user.id, isEnabled });
+			return { message: describeInvoiceIssuedEmailChange(change) };
+		} catch (caught) {
+			throwRouteError(caught, PAGE);
+		}
 	}
 };
 
@@ -263,4 +257,26 @@ function describeOutcome(job: JobDefinition, outcome: JobOutcome, locale: Interf
 	}
 	const reason = _describeRunError(job, outcome.error, outcome.period, locale) ?? '';
 	return m.adminJobs_outcome_failed({ ...subject, error: reason }, { locale }).trim();
+}
+
+function describeLastChange(
+	lastChange: ComplexSettingLastChange | undefined,
+	locale: InterfaceLocale
+): string {
+	if (!lastChange) {
+		return m.adminJobs_invoiceIssuedEmail_neverChanged({}, { locale });
+	}
+	const subject = { name: lastChange.actorName, time: formatDateTime(lastChange.changedAt) };
+	return m.adminJobs_invoiceIssuedEmail_lastChanged(subject, { locale });
+}
+
+function describeInvoiceIssuedEmailChange(change: InvoiceIssuedEmailChange): string {
+	if (!change.isChanged) {
+		return change.isEnabled
+			? m.adminJobs_invoiceIssuedEmail_alreadyOn()
+			: m.adminJobs_invoiceIssuedEmail_alreadyOff();
+	}
+	return change.isEnabled
+		? m.adminJobs_invoiceIssuedEmail_switchedOn()
+		: m.adminJobs_invoiceIssuedEmail_switchedOff();
 }
