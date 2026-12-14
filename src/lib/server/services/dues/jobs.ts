@@ -12,6 +12,7 @@ import {
 	issueInvoicesForPeriod,
 	type InvoiceIssuanceSummary
 } from './issuance';
+import { describeSwitchedOffEmails, isInvoiceIssuedEmailEnabled } from './invoice-email-switch';
 
 /**
  * Where issuance meets the scheduler: the monthly job that calls `issueInvoicesForPeriod`.
@@ -73,29 +74,24 @@ export const INVOICE_ISSUANCE_JOB_NAME = 'issue-invoices';
  */
 const NO_DUES_RATE_ERROR_NAME = 'NoDuesRateError';
 
-/** What an issuance job may have handed to it instead of the production wiring. */
 export interface InvoiceIssuanceJobSettings {
-	/**
-	 * Where the run's summary is reported. Defaults to the server console; a test passes its own so
-	 * that a run under Vitest is asserted on rather than printed.
-	 */
 	readonly report?: (summary: InvoiceIssuanceSummary) => void;
+	readonly isInvoiceEmailEnabled?: () => boolean;
 }
 
-/**
- * Builds the job that issues a month's Tagihan.
- *
- * @param settings what to use instead of the production wiring. The running application passes
- *   nothing.
- */
 export function invoiceIssuanceJob(settings: InvoiceIssuanceJobSettings = {}): JobDefinition {
 	const report = settings.report ?? reportIssuance;
+	const isInvoiceEmailEnabled = settings.isInvoiceEmailEnabled ?? isInvoiceIssuedEmailEnabled;
 
 	return {
 		name: INVOICE_ISSUANCE_JOB_NAME,
 		schedule: monthlySchedule(COMPLEX_TIME_ZONE),
 		run: async ({ db, clock, period }) => {
-			report(await issueInvoicesForPeriod(db, clock, period));
+			report(
+				await issueInvoicesForPeriod(db, clock, period, {
+					isInvoiceEmailEnabled: isInvoiceEmailEnabled()
+				})
+			);
 		},
 		display: {
 			title: (locale) => m.adminJobs_job_issueInvoices_title({}, { locale }),
@@ -125,10 +121,10 @@ export function registerDuesJobs(registry: JobRegistry = applicationJobs): void 
 	registry.register(invoiceIssuanceJob());
 }
 
-/**
- * Where a run's summary goes by default. The console the server already writes its scheduler errors
- * to is the honest place for it until this application has a logger — see decision 4 above.
- */
 function reportIssuance(summary: InvoiceIssuanceSummary): void {
 	console.info(describeIssuance(summary));
+	const switchedOff = describeSwitchedOffEmails(summary);
+	if (switchedOff) {
+		console.warn(switchedOff);
+	}
 }
