@@ -178,7 +178,8 @@ mati tidak dikirimi email sesudahnya.
 _Hindari_: reminder, pengingat, email invoice
 
 **Pengaturan Komplek**:
-Nilai-nilai yang berlaku untuk seluruh komplek dan hanya dapat diubah Superuser.
+Satu nilai bernama yang berlaku untuk seluruh komplek dan hanya dapat diubah Superuser, misalnya
+Email Tagihan.
 
 **Langganan**:
 Pilihan seorang Warga untuk menerima atau tidak menerima satu jenis pemberitahuan.
@@ -243,7 +244,7 @@ kolom dari nama properti lewat `casing: 'snake_case'`, jadi nama kolom tidak dit
 | Riwayat Status | `ComplaintStatusChange` | `complaint_status_changes` |
 | Langganan | `Subscription` | `subscriptions` |
 | Audit Log | `AuditEntry` | `audit_log` |
-| Pengaturan Komplek | `ComplexSettings` | `complex_settings` |
+| Pengaturan Komplek | `ComplexSetting` | `complex_settings` |
 
 Kata yang bukan benda dan tidak punya tabel:
 
@@ -279,6 +280,4 @@ Dua catatan supaya pemetaan ini tidak dibaca terbalik:
   besaran untuk satu Unit pada satu Periode. Hal yang sama berlaku untuk `CreditBalance` terhadap
   "deposit" dan `Complaint` terhadap "tiket".
 - **Nama tabel berbentuk jamak, nama tipe berbentuk tunggal.** `residents` menampung banyak
-  `Resident`. Satu pengecualian: **`ComplexSettings`** berbentuk jamak karena tabelnya hanya
-  berisi satu baris, dan baris itu memuat semua Pengaturan Komplek sekaligus. `ComplexSetting`
-  akan terbaca sebagai satu pengaturan, padahal satu baris itu adalah seluruh pengaturannya.
+  `Resident`.

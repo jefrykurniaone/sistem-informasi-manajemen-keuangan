@@ -378,9 +378,10 @@ sebagai jaring pengaman.
 
 Job `issue-invoices` menerbitkan Tagihan setiap tanggal 1 (WIB) dan mengantrekan Email Tagihan
 (`invoice-issued`) untuk Penanggung Jawab setiap Unit yang tertagih. Email Tagihan diatur di
-Pengaturan Komplek, tabel `complex_settings` yang berisi satu baris, dan dibaca dari basis data pada
-setiap run, termasuk "Jalankan sekarang". Tidak ada env var untuk email ini, dan mengubahnya tidak
-butuh deploy, ssh, atau membuat ulang container.
+Pengaturan Komplek, tabel `complex_settings` yang berisi satu baris per pengaturan, pada kunci
+`invoice_issued_email_enabled`, dan dibaca dari basis data pada setiap run, termasuk "Jalankan
+sekarang". Tidak ada env var untuk email ini, dan mengubahnya tidak butuh deploy, ssh, atau membuat
+ulang container.
 
 **Di mana.** Layar Pekerjaan terjadwal (`/admin/jobs`), pada bagian job Penerbitan Tagihan. Bagian
 itu menampilkan "Email Tagihan: Menyala" atau "Email Tagihan: Mati", beserta tombol untuk
