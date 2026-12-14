@@ -423,14 +423,6 @@ async function resetDatabase(db: Database): Promise<void> {
 	});
 }
 
-/**
- * Deletes everything inside `root`, leaving the directory itself.
- *
- * A directory that is not there yet is not an error: `LocalFileStore` creates it on the first write,
- * so a fresh checkout has none and has nothing to clear either.
- *
- * @returns how many entries were removed.
- */
 async function clearDirectoryContents(root: string): Promise<number> {
 	let entries: readonly string[];
 	try {

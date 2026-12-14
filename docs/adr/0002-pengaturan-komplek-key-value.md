@@ -10,7 +10,7 @@ permanen, seperti nama job: tidak pernah diganti nama, dan tidak dipakai ulang u
 lain. Kunci pertama adalah `invoice_issued_email_enabled` (Email Tagihan), boolean, default menyala.
 
 Keputusan ini menggantikan bentuk yang dikirim lebih dulu oleh run `sakelar-email-v1` (#356, #357):
-tabel satu baris dengan `check (id = 1)`, satu kolom bertipe per pengaturan, tipe `ComplexSettings`
+tabel satu baris dengan `check (id = 1)`, satu kolom bertipe per pengaturan, nama tipe baris
 berbentuk jamak, dan fungsi baca serta ubah khusus Email Tagihan. Dengan bentuk itu, pengaturan baru
 berarti kolom baru. Pemilik memutuskan ulang Q8 di spec #355 (revisi 2026-12-14) ke opsi key-value,
 supaya pengaturan berikutnya, boolean atau bukan, cukup ditambahkan sebagai satu baris.
@@ -18,7 +18,7 @@ supaya pengaturan berikutnya, boolean atau bukan, cukup ditambahkan sebagai satu
 ## Considered Options
 
 - **Satu baris berkolom** (bentuk v1). Ditolak: setiap pengaturan baru mengubah bentuk tabel,
-  dan tipe jamak `ComplexSettings` butuh pengecualian di glossary.
+  dan nama tipe barisnya yang jamak butuh pengecualian di glossary.
 - **Kolom nilai bertipe terpisah** (`boolean_value`, `integer_value`, `text_value`) atau check tipe
   per kunci di basis data. Ditolak: setiap tipe baru atau kunci baru tetap butuh perubahan skema,
   padahal registry di kode sudah menjaga tipe di setiap pembacaan dan penulisan.
