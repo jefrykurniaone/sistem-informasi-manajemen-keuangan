@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
+	import {
+		INVOICE_ISSUED_EMAIL_FIELD,
+		INVOICE_ISSUED_EMAIL_VALUE_DISABLED,
+		INVOICE_ISSUED_EMAIL_VALUE_ENABLED
+	} from '#lib/invoice-issued-email-form.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -36,7 +41,13 @@
 >
 	{#if isOpen}
 		<form method="POST" {action} class="flex flex-col gap-4 p-4">
-			<input type="hidden" name="isEnabled" value={String(shouldEnable)} />
+			<input
+				type="hidden"
+				name={INVOICE_ISSUED_EMAIL_FIELD}
+				value={shouldEnable
+					? INVOICE_ISSUED_EMAIL_VALUE_ENABLED
+					: INVOICE_ISSUED_EMAIL_VALUE_DISABLED}
+			/>
 
 			<h2 id="invoice-email-heading-{uid}" class="text-lg font-semibold">
 				{shouldEnable
