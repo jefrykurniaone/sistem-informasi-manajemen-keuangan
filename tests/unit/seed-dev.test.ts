@@ -49,7 +49,6 @@ import {
 
 const testDb = testDatabase();
 
-/** 10.00 WIB on 20 September 2026 — see this file's doc comment. */
 const SEED_INSTANT = '2026-09-20T03:00:00.000Z';
 
 /** The WIB month `SEED_INSTANT` falls in. */
