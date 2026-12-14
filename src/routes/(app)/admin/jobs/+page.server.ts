@@ -20,7 +20,11 @@ import {
 	type JobSummary
 } from '#lib/server/scheduler/index.ts';
 import {
+	readInvoiceIssuedEmailLastChange,
 	readInvoiceIssuedEmailSetting,
+	setInvoiceIssuedEmailEnabled,
+	type ComplexSettingLastChange,
+	type InvoiceIssuedEmailChange,
 	type InvoiceIssuedEmailSetting
 } from '#lib/server/services/complex-settings/index.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
@@ -70,12 +74,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 			actorId: user.id
 		});
 		const invoiceIssuedEmail = await readInvoiceIssuedEmailSetting(db, user.id);
+		const lastChange = await readInvoiceIssuedEmailLastChange(db, user.id);
 		const locale = getLocale();
 		return {
 			jobs: jobs.map((job) => jobView(job, locale)),
 			invoiceIssuedEmail: {
 				jobName: INVOICE_ISSUANCE_JOB_NAME,
-				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale)
+				isEnabled: invoiceIssuedEmail.isEnabled,
+				status: describeInvoiceIssuedEmail(invoiceIssuedEmail, locale),
+				lastChange: describeLastChange(lastChange, locale)
 			}
 		};
 	} catch (caught) {
@@ -116,6 +123,21 @@ export const actions: Actions = {
 			return fail(400, { message: m.adminJobs_unknownJob({ name: jobName }) });
 		}
 		return { message: describeOutcome(job, outcome, getLocale()) };
+	},
+	setInvoiceIssuedEmail: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const target = readText(await request.formData(), 'isEnabled');
+		if (target !== 'true' && target !== 'false') {
+			return fail(400, { message: m.adminJobs_invoiceIssuedEmail_invalidRequest() });
+		}
+		const isEnabled = target === 'true';
+		const { db, clock } = productionDependencies();
+		try {
+			const change = await setInvoiceIssuedEmailEnabled(db, clock, { actorId: user.id, isEnabled });
+			return { message: describeInvoiceIssuedEmailChange(change) };
+		} catch (caught) {
+			throwRouteError(caught, PAGE);
+		}
 	}
 };
 
@@ -263,4 +285,26 @@ function describeOutcome(job: JobDefinition, outcome: JobOutcome, locale: Interf
 	}
 	const reason = _describeRunError(job, outcome.error, outcome.period, locale) ?? '';
 	return m.adminJobs_outcome_failed({ ...subject, error: reason }, { locale }).trim();
+}
+
+function describeLastChange(
+	lastChange: ComplexSettingLastChange | undefined,
+	locale: InterfaceLocale
+): string {
+	if (!lastChange) {
+		return m.adminJobs_invoiceIssuedEmail_neverChanged({}, { locale });
+	}
+	const subject = { name: lastChange.actorName, time: formatDateTime(lastChange.changedAt) };
+	return m.adminJobs_invoiceIssuedEmail_lastChanged(subject, { locale });
+}
+
+function describeInvoiceIssuedEmailChange(change: InvoiceIssuedEmailChange): string {
+	if (!change.isChanged) {
+		return change.isEnabled
+			? m.adminJobs_invoiceIssuedEmail_alreadyOn()
+			: m.adminJobs_invoiceIssuedEmail_alreadyOff();
+	}
+	return change.isEnabled
+		? m.adminJobs_invoiceIssuedEmail_switchedOn()
+		: m.adminJobs_invoiceIssuedEmail_switchedOff();
 }
