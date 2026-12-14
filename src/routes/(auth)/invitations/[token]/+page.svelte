@@ -67,9 +67,9 @@
 			{/if}
 
 			<div class="flex flex-col gap-1.5">
-				<label class="text-sm font-medium" for="password"
-					>{m.invitationAccept_passwordLabel()}</label
-				>
+				<label class="text-sm font-medium" for="password">
+					{m.invitationAccept_passwordLabel()}
+				</label>
 				<input
 					class="h-9 rounded-md border border-border bg-background px-3 text-sm"
 					id="password"
