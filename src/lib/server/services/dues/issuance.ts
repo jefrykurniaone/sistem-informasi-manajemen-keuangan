@@ -172,17 +172,9 @@ export interface SkippedUnit {
 	readonly reason: UnitSkipReason;
 }
 
-/**
- * Why a Unit that *was* invoiced this run went without its `invoice-issued` email — ticket #31's own.
- * There is one reason today: nobody to send it to. A Unit that has no active primary occupant is
- * still billed — `UNIT_SKIP_REASON` above never sees this case — its email is simply skipped, and
- * this is that skip recorded so it "terlihat di hasil eksekusi pekerjaan" as the acceptance criteria
- * ask, structurally on `InvoiceIssuanceSummary` rather than by widening `describeIssuance`'s own
- * wording, which two of this file's own tests already pin to an exact string.
- */
 export const NOTIFICATION_SKIP_REASON = {
-	/** No occupancy of this Unit is both `isPrimaryOccupant` and still running today. */
-	noActivePrimaryOccupant: 'no-active-primary-occupant'
+	noActivePrimaryOccupant: 'no-active-primary-occupant',
+	emailSwitchedOff: 'email-switched-off'
 } as const;
 
 /** The one reason above, typed. */
@@ -244,30 +236,20 @@ interface UnitOutcome {
 	readonly notified?: boolean;
 }
 
-/**
- * Issues one Tagihan for every active Unit that is not exempt on the first day of `period`.
- *
- * Safe to call as often as anything likes: a Unit that already has a Tagihan for this Periode is
- * reported as such and nothing is written for it. See this module's doc comment for the whole
- * idempotency argument.
- *
- * @param clock stamps `issuedAt` and nothing else. Which Tarif applies, which houses are exempt and
- *   when the Tagihan falls due are all read off `period`, so a test decides every one of them
- *   without touching the clock.
- * @throws {TypeError} when `period` is not a calendar month written as `YYYY-MM`.
- * @throws {NoDuesRateError} when no Tarif is in force on the first day of `period`, in which case
- *   nothing at all was issued.
- */
+export interface InvoiceIssuanceOptions {
+	readonly isInvoiceEmailEnabled?: boolean;
+}
+
 export async function issueInvoicesForPeriod(
 	db: Database,
 	clock: Clock,
-	period: string
+	period: string,
+	options: InvoiceIssuanceOptions = {}
 ): Promise<InvoiceIssuanceSummary> {
 	const issuanceDay = firstDayOfPeriod(period);
 	const dueDate = dueDateOfPeriod(period);
+	const isInvoiceEmailEnabled = options.isInvoiceEmailEnabled ?? true;
 
-	// Before the first house, so that "tidak ada tarif" leaves a failed run and an untouched month
-	// rather than a month priced halfway.
 	if (!(await duesRateOn(db, issuanceDay))) {
 		throw new NoDuesRateError(period, issuanceDay);
 	}
@@ -279,7 +261,12 @@ export async function issueInvoicesForPeriod(
 	let amount: Rupiah | undefined;
 
 	for (const unit of billable) {
-		const outcome = await issueForUnit(db, clock, { period, issuanceDay, dueDate }, unit);
+		const outcome = await issueForUnit(
+			db,
+			clock,
+			{ period, issuanceDay, dueDate, isInvoiceEmailEnabled },
+			unit
+		);
 		if (outcome.reason) {
 			skipped.push({
 				unitId: unit.id,
@@ -296,7 +283,7 @@ export async function issueInvoicesForPeriod(
 				unitId: unit.id,
 				block: unit.block,
 				number: unit.number,
-				reason: NOTIFICATION_SKIP_REASON.noActivePrimaryOccupant
+				reason: notificationSkipReason(isInvoiceEmailEnabled)
 			});
 		}
 	}
@@ -344,31 +331,19 @@ function countReason(skipped: readonly SkippedUnit[], reason: UnitSkipReason): n
 	return skipped.filter((unit) => unit.reason === reason).length;
 }
 
-/** Everything about the Periode that is the same for every house in one run. */
 interface IssuancePlan {
 	readonly period: string;
 	readonly issuanceDay: string;
 	readonly dueDate: string;
+	readonly isInvoiceEmailEnabled: boolean;
 }
 
-/**
- * One house, in one transaction: the Tarif read under a share lock, the Pembebasan, the insert, and
- * the Unit's saldo titipan consuming the new Tagihan — committing together or not at all.
- *
- * The credit application is `docs/spec-iuran-v1.md:138-142`'s "saat tagihan baru terbit, saldo
- * titipan Unit dipakai otomatis untuk melunasinya", and it runs **inside this same per-Unit
- * transaction**, immediately after the insert, never as a second pass over the run: a crash between
- * the two would otherwise leave a Tagihan standing unpaid beside a balance that was meant for it,
- * and the partial-month recovery of point 2 above would never revisit it, because the row exists.
- * `applyCreditToInvoice` in `./allocation.ts` owns the arithmetic and the payment row locks; a Unit
- * that was skipped — exempt, or already issued — is deliberately not touched, so a re-run consumes
- * nothing twice. No cash moves here and no Periode is consulted: the money being consumed entered
- * the buku kas when its Pembayaran was verified.
- *
- * @throws {NoDuesRateError} when the Tarif disappeared between this run's opening check and this
- *   transaction — which can only happen before the run's first Tagihan is committed, so the run has
- *   written nothing and this transaction rolls back to the same state.
- */
+function notificationSkipReason(isInvoiceEmailEnabled: boolean): NotificationSkipReason {
+	return isInvoiceEmailEnabled
+		? NOTIFICATION_SKIP_REASON.noActivePrimaryOccupant
+		: NOTIFICATION_SKIP_REASON.emailSwitchedOff;
+}
+
 async function issueForUnit(
 	db: Database,
 	clock: Clock,
@@ -401,13 +376,12 @@ async function issueForUnit(
 		return { amount: issued.amount };
 	});
 
-	// After the transaction has committed, never inside it — an email about a Tagihan that then rolled
-	// back would announce money that was never actually owed. See `./notification.ts`'s doc comment.
 	if (outcome.reason || outcome.amount === undefined) {
 		return outcome;
 	}
-	// A failure to queue the email is logged by `announceAfterCommit` and reads as "nobody was told":
-	// the Tagihan is issued either way, and the Unit is recorded in `skippedNotifications`.
+	if (!plan.isInvoiceEmailEnabled) {
+		return { ...outcome, notified: false };
+	}
 	const announcement = await announceAfterCommit(
 		`the "${INVOICE_ISSUED_KIND}" email for Unit ${unit.id}, Periode ${plan.period}`,
 		() =>
@@ -420,7 +394,6 @@ async function issueForUnit(
 				dueDate: plan.dueDate
 			})
 	);
-	// One recipient per Unit (its Penanggung Jawab), so one queue row is "told".
 	const notified = (announcement?.queued.length ?? 0) > 0;
 	return { ...outcome, notified };
 }

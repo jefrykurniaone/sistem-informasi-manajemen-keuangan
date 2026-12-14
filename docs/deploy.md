@@ -373,3 +373,49 @@ sebagai jaring pengaman.
   ulang, juga dikirim ulang oleh Caddy untuk metode apa pun, karena `app` belum menerimanya. Ketiga
   percobaan itu dikirim berturut-turut tanpa jeda, jadi selama `app` belum siap jawabannya tetap
   502 seperti sebelumnya.
+
+## 10. Kill switch email Tagihan (`INVOICE_ISSUED_EMAIL_ENABLED`)
+
+Job `issue-invoices` menerbitkan Tagihan setiap tanggal 1 (WIB) dan mengantrekan email
+`invoice-issued` untuk Penanggung Jawab setiap Unit yang tertagih. `INVOICE_ISSUED_EMAIL_ENABLED`
+di `/opt/komplek/.env` mematikan email itu saja (#352).
+
+Flag ini kill switch operasional, bukan perubahan aturan domain. `invoice-issued` tetap kind wajib
+di `src/lib/server/services/subscription/kinds.ts`, dan Warga tetap tidak bisa berhenti
+berlangganan dari halaman pemberitahuan. Penerbitan Tagihan, Pembebasan, dan pemakaian saldo titipan
+tidak berubah.
+
+- Hanya `false` (huruf besar kecil tidak dibedakan) yang mematikan email. Tidak disetel, kosong,
+  atau `true` berarti email menyala, sama seperti sebelum flag ini ada. Nilai lain juga berarti
+  menyala, dan log `app` mencetak peringatan bahwa nilainya tidak dikenali.
+- Flag dibaca pada setiap run, termasuk "Jalankan sekarang" di `/admin/jobs`, tetapi `app` baru
+  melihat isi `.env` yang baru sesudah container-nya dibuat ulang.
+- Bulan yang diterbitkan saat flag mati tidak pernah dikirimi email sesudahnya. Menyalakan flag di
+  tengah bulan tidak mengirim email bulan itu; email berikutnya keluar pada tanggal 1 bulan depan.
+- `scripts/setup-env.sh` menulis ulang seluruh `.env` dan menanyakan flag ini dengan nilai bawaan
+  `true`. Isi `false` saat wizard bertanya bila email harus tetap mati.
+
+**Mematikan.** Dari WSL, atau dari shell Linux dengan Docker Desktop:
+
+```bash
+ssh -i ~/.ssh/<nama-kunci>.pem <user>@<ip-statis> 'cd /opt/komplek && { grep -q "^INVOICE_ISSUED_EMAIL_ENABLED=" .env && sed -i "s/^INVOICE_ISSUED_EMAIL_ENABLED=.*/INVOICE_ISSUED_EMAIL_ENABLED=false/" .env || echo INVOICE_ISSUED_EMAIL_ENABLED=false >> .env; } && grep "^INVOICE_ISSUED_EMAIL_ENABLED=" .env && docker compose -f docker-compose.prod.yml up -d --no-deps app'
+```
+
+Perintah itu mengganti baris flag, atau menambahkannya bila `.env` dibuat sebelum #352, mencetak
+baris flag saja (bukan seluruh `.env`, yang memuat rahasia), lalu membuat ulang `app`. Pakai
+`up -d --no-deps app`, bukan `docker compose restart app`: `restart` tidak membaca ulang
+`env_file`, sehingga flag lama tetap dipakai. `--no-deps` mencegah `migrate` ikut dijalankan ulang.
+
+**Menyalakan lagi.** Perintah yang sama dengan `true` menggantikan `false`, atau hapus baris itu
+lalu buat ulang `app` dengan `up -d --no-deps app`.
+
+**Memeriksa.** Pada run dengan flag mati, log `app` memuat dua baris: ringkasan biasa
+(`Period 2027-01: ... invoices issued ...`) dan peringatan
+`Period 2027-01: the "invoice-issued" email is switched off by INVOICE_ISSUED_EMAIL_ENABLED=false; N emails not queued.`
+
+```bash
+ssh -i ~/.ssh/<nama-kunci>.pem <user>@<ip-statis> 'cd /opt/komplek && docker compose -f docker-compose.prod.yml logs --since 48h app' | grep -E 'Period [0-9]{4}-[0-9]{2}|INVOICE_ISSUED_EMAIL_ENABLED'
+```
+
+`/admin/jobs` hanya menampilkan status run (berhasil atau gagal), karena `job_runs` tidak menyimpan
+ringkasan hasil; jumlah email yang dilewati hanya terlihat di log.
