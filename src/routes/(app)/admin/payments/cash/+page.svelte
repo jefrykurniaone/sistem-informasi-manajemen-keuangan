@@ -67,8 +67,11 @@
 					required
 					value={form?.values?.amount ?? ''}
 					placeholder={m.adminPayments_cash_amountPlaceholder()}
+					aria-describedby="cash-payment-amount-hint-{uid}"
 				/>
-				<p class="text-sm text-muted-foreground">{m.adminPayments_cash_amountHint()}</p>
+				<p id="cash-payment-amount-hint-{uid}" class="text-sm text-muted-foreground">
+					{m.adminPayments_cash_amountHint()}
+				</p>
 			</div>
 
 			<div class="flex flex-col gap-1.5">

@@ -38,6 +38,8 @@ const UNIT_OPTION = 'Blok A No 10';
 const REFUSAL =
 	'Nominal harus rupiah utuh, misalnya 150.000, tanpa koma, huruf, atau tanda minus. Hapus ,00 kalau ada.';
 
+const AMOUNT_HINT = 'Rupiah utuh, misalnya 150000 atau 150.000. Pecahan sen tidak diterima.';
+
 /** The complex's own time zone: "today" for a cash payment is the day in Jakarta. */
 const COMPLEX_TIME_ZONE = 'Asia/Jakarta';
 
@@ -105,7 +107,7 @@ test('a nominal typed with a decimal comma stays on screen, is refused, and is n
 	await expect(page.getByText(REFUSAL)).toBeVisible();
 	await expect(amount).toHaveValue('12,5');
 	await expect(amount).toHaveAttribute('aria-invalid', 'true');
-	await expect(amount).toHaveAccessibleDescription(REFUSAL);
+	await expect(amount).toHaveAccessibleDescription(`${AMOUNT_HINT} ${REFUSAL}`);
 	await expect(page).toHaveURL(new RegExp(`${CASH_PAYMENT_PATH}$`));
 	// No success sentence, and no request the server could have recorded anything from.
 	await expect(page.getByRole('status')).toHaveCount(0);
@@ -124,6 +126,7 @@ test('a nominal typed as 150.000 records the Pembayaran', async ({ superuserPage
 	await expect(page.locator('input[name="amount"]')).toHaveValue('150000');
 	await expect(page.getByText(REFUSAL)).toHaveCount(0);
 	await expect(amount).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(amount).toHaveAccessibleDescription(AMOUNT_HINT);
 
 	await page.getByRole('button', { name: SUBMIT_LABEL }).click();
 
