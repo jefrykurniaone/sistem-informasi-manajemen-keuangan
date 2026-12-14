@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { pageTitle } from '#lib/complex-name.ts';
-	import InvoiceEmailDialog from '#lib/components/dues/invoice-email-dialog.svelte';
+	import InvoiceEmailDialog from '#lib/components/dues/InvoiceEmailDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
