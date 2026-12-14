@@ -37,8 +37,9 @@
 			<span class="text-2xl font-bold">{data.summary.openedThisMonth}</span>
 		</div>
 		<div class="flex flex-1 flex-col gap-1">
-			<span class="text-sm text-muted-foreground">{m.adminComplaints_resolvedThisMonthLabel()}</span
-			>
+			<span class="text-sm text-muted-foreground">
+				{m.adminComplaints_resolvedThisMonthLabel()}
+			</span>
 			<span class="text-2xl font-bold">{data.summary.resolvedThisMonth}</span>
 		</div>
 	</section>

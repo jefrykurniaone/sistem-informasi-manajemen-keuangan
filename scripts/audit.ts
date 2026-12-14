@@ -74,13 +74,21 @@ const IGNORED_ADVISORIES: readonly IgnoredAdvisory[] = [
 		removeWhen: 'A fixed deepmerge is published and @sveltejs/vite-plugin-svelte depends on it.'
 	},
 	{
-		id: 'GHSA-g3hv-75wg-m249',
-		package: 'minimatch 10.2.6',
-		parent:
-			'eslint > @eslint/config-array > minimatch, and typescript-eslint > @typescript-eslint/utils > @typescript-eslint/typescript-estree > minimatch',
+		id: 'GHSA-2756-j7rr-9464',
+		package: 'unzipper 0.10.14',
+		parent: 'exceljs > unzipper',
 		reason:
-			"It is the only copy in the affected range (>=7.0.0 <11.0.1), and ESLint and typescript-eslint run it at lint time on glob patterns from this repository's own configuration. The other copies, 3.1.5 and 5.1.9 under exceljs > archiver, are outside the range.",
-		removeWhen: 'ESLint and typescript-eslint accept minimatch 11.0.1 or newer.'
+			"The path traversal is in unzipper's Extract, which writes archive entries to disk. ExcelJS only calls unzipper.Parse, in its streaming WorkbookReader, and reads entries in memory; this repository reads uploads through workbook.xlsx.load, which parses with JSZip and never reaches unzipper.",
+		removeWhen: 'exceljs depends on unzipper 0.12.5 or newer, or exceljs leaves the dependencies.'
+	},
+	{
+		id: 'GHSA-c6wh-w8c3-cv3g',
+		package: 'glob 7.2.3',
+		parent: 'exceljs > archiver > archiver-utils > glob',
+		reason:
+			'The flaw drops an absolute ignore pattern when glob runs with an ignore option and a root or cwd containing braces. archiver-utils calls glob only from file.expand, which neither archiver nor ExcelJS calls: ExcelJS appends in-memory buffers to its archive and never globs the filesystem.',
+		removeWhen:
+			'exceljs brings in archiver-utils with glob 14.0.6 or newer, or exceljs leaves the dependencies.'
 	}
 ];
 

@@ -49,8 +49,8 @@
 	</form>
 
 	<p class="text-sm text-muted-foreground">
-		<a class="underline underline-offset-4" href={resolve('login')}
-			>{m.forgotPassword_backToLoginLink()}</a
-		>
+		<a class="underline underline-offset-4" href={resolve('login')}>
+			{m.forgotPassword_backToLoginLink()}
+		</a>
 	</p>
 </main>

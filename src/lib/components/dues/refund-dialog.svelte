@@ -63,8 +63,9 @@
 			<p class="text-sm text-muted-foreground">{m.refund_explain()}</p>
 
 			<div class="flex flex-col gap-1.5">
-				<label class="text-sm font-medium" for="refund-amount-{uid}">{m.refund_amountLabel()}</label
-				>
+				<label class="text-sm font-medium" for="refund-amount-{uid}">
+					{m.refund_amountLabel()}
+				</label>
 				<RupiahInput
 					id="refund-amount-{uid}"
 					name="amount"
@@ -85,8 +86,9 @@
 			</div>
 
 			<div class="flex flex-col gap-1.5">
-				<label class="text-sm font-medium" for="refund-reason-{uid}">{m.refund_reasonLabel()}</label
-				>
+				<label class="text-sm font-medium" for="refund-reason-{uid}">
+					{m.refund_reasonLabel()}
+				</label>
 				<textarea
 					id="refund-reason-{uid}"
 					name="reason"

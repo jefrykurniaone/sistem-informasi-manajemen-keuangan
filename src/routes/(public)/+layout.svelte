@@ -77,9 +77,9 @@
 			{:else}
 				<div class="flex shrink-0 items-center gap-2">
 					<LanguageSwitcher hideLabel />
-					<Button href={resolve('login')} class="min-h-11 md:min-h-0"
-						>{m.appShell_navLogin()}</Button
-					>
+					<Button href={resolve('login')} class="min-h-11 md:min-h-0">
+						{m.appShell_navLogin()}
+					</Button>
 				</div>
 			{/if}
 		</div>
