@@ -5,7 +5,7 @@
 | Item spesifikasi | [#355](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/355) |
 | Run | `sakelar-email-v1` |
 | Peta eksekusi | [#358](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/358) |
-| Tiket | [#356](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/356), [#357](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/357) |
+| Tiket | [#356](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/356), [#357](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/357), [#359](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/359), [#361](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/361), [#362](https://github.com/jefrykurniaone/sistem-informasi-manajemen-keuangan/issues/362) |
 | Disalin pada | 2026-12-14, ke `feat/sakelar-email-v1` |
 
 Salinan titik waktu dari item spesifikasi di atas. Isi di bawah garis adalah badan spesifikasi apa adanya. Run yang menjalankan spesifikasi ini akan membuat sebagian klaim di bawah menjadi usang; item di tracker adalah sumber kebenaran, dan salinan ini dibaca sebagai catatan sejarah.
@@ -37,6 +37,7 @@ Ditulis saat run `sakelar-email-v1` (peta #358) ditutup, 2026-12-14. Spec ini di
 - #357, merge `23d2eab`: dialog konfirmasi, named action `setInvoiceIssuedEmail`, Audit Log `complex_setting_changed`, keterangan "Terakhir diubah". **[Diganti oleh revisi 2026-12-14: fungsi ubah khusus Email Tagihan diganti API generik bertipe lewat registry. Named action, dialog, dan format Audit Log tetap.]**
 - #359, merge `9278b3e`: tiga temuan review penutupan dikerjakan atas keputusan pemilik. Docblock `tests/unit/seed-dev.test.ts` dihapus utuh, konstanta form ada di `src/lib/invoice-issued-email-form.ts`, dan dialog berganti nama menjadi `src/lib/components/dues/InvoiceEmailDialog.svelte`. Nama berkas `invoice-email-dialog.svelte` yang disebut di bawah sudah usang.
 - #361, merge `710f170` (revisi 2026-12-14, Gelombang 4): Pengaturan Komplek menjadi `complex_settings (key text primary key, value jsonb not null)`, migrasi `0014_complex_settings` ditulis ulang di tempat, registry bertipe di `src/lib/server/services/complex-settings/registry.ts` (kunci `INVOICE_ISSUED_EMAIL_SETTING_KEY` = `invoice_issued_email_enabled`), API generik `readComplexSetting`, `getComplexSetting`, `setComplexSetting`, dan `getComplexSettingLastChange` di `src/lib/server/services/complex-settings/index.ts`, helper test bersama, ADR `docs/adr/0002-pengaturan-komplek-key-value.md`, dan baris kunci permanen di `CLAUDE.md`. Layar, dialog, `messages`, dan `tests/e2e/admin-jobs.spec.ts` tidak berubah; e2e itu lulus apa adanya. Basis data dev di-reset sebelum walk.
+- #362, merge `0a53ec1` (Gelombang 5, temuan review penutupan Gelombang 4): docblock `clearDirectoryContents` dan komentar journal harness dikembalikan, reset Data Contoh memanggil `resetComplexSettingsToDefaults` di `src/lib/server/services/complex-settings/index.ts`, dan literal berulang di test menjadi konstanta. Perilaku tidak berubah.
 
 Klaim di bawah yang dibalik run ini ditandai **[Dibalik oleh run sakelar-email-v1]**. Tidak ada yang dihapus. Langkah peralihan production di *Further notes* tetap milik pemilik.
 
@@ -241,6 +242,7 @@ Prior art: test Pengaturan Komplek dan kill switch yang ditulis #356 dan #357, t
 - **Jangan deploy `feat/sakelar-email-v1` sebelum revisi ini mendarat** (Q16). Production yang sempat menjalankan `0014` versi lama akan melewati versi barunya diam-diam. Skrip deploy tidak menolak deploy dari branch selain `main`.
 - **Pemeriksaan opsional pemilik sebelum merge** (Q16): jumlah baris di tabel migrasi drizzle production masih 14, yaitu `0000` sampai `0013`.
 - Keputusan Q1 sampai Q9 diambil dalam sesi grilling 2026-12-14 bersama pemilik. Keputusan Q10 sampai Q21 diambil dalam sesi grilling revisi pada tanggal yang sama.
+
 
 
 
