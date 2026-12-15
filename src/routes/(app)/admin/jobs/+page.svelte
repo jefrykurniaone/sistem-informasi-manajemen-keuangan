@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { pageTitle } from '#lib/complex-name.ts';
+	import InvoiceEmailDialog from '#lib/components/dues/InvoiceEmailDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
-	// Every string on this page, dates and periods included, is made in `+page.server.ts` in the
-	// active language; this component only lays it out.
 	let { data, form }: PageProps = $props();
+
+	let isInvoiceEmailDialogOpen = $state(false);
 </script>
 
 <svelte:head>
@@ -36,6 +37,22 @@
 					<code class="text-xs break-all text-muted-foreground">{job.name}</code>
 					{#if job.purpose}
 						<p class="text-sm text-muted-foreground">{job.purpose}</p>
+					{/if}
+					{#if job.name === data.invoiceIssuedEmail.jobName}
+						<p class="text-sm font-medium">{data.invoiceIssuedEmail.status}</p>
+						<p class="text-sm text-muted-foreground">{data.invoiceIssuedEmail.lastChange}</p>
+						<div>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onclick={() => (isInvoiceEmailDialogOpen = true)}
+							>
+								{data.invoiceIssuedEmail.isEnabled
+									? m.adminJobs_invoiceIssuedEmail_switchOff()
+									: m.adminJobs_invoiceIssuedEmail_switchOn()}
+							</Button>
+						</div>
 					{/if}
 				</div>
 
@@ -80,4 +97,11 @@
 			<p class="text-sm text-muted-foreground">{m.adminJobs_empty()}</p>
 		{/if}
 	</div>
+
+	<InvoiceEmailDialog
+		action="?/setInvoiceIssuedEmail"
+		isOpen={isInvoiceEmailDialogOpen}
+		shouldEnable={!data.invoiceIssuedEmail.isEnabled}
+		onClose={() => (isInvoiceEmailDialogOpen = false)}
+	/>
 </main>

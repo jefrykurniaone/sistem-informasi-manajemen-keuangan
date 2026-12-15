@@ -19,6 +19,8 @@ import { JOB_RUN_STATUS, jobRuns } from '#lib/server/db/schema/scheduler.ts';
 import { units } from '#lib/server/db/schema/unit.ts';
 import { FakeClock, FakeFileStore } from '#lib/server/ports/fakes.ts';
 import { cashBook } from '#lib/server/services/cash/balance.ts';
+import { INVOICE_ISSUED_EMAIL_SETTING_KEY } from '#lib/server/services/complex-settings/index.ts';
+import { overwriteComplexSetting } from '#lib/server/services/complex-settings/test-helpers.ts';
 import { openInvoicesOfUnit } from '#lib/server/services/dues/allocation.ts';
 import { creditBalanceOfUnit } from '#lib/server/services/dues/credit-balance.ts';
 import { INVOICE_ISSUANCE_JOB_NAME } from '#lib/server/services/dues/jobs.ts';
@@ -46,40 +48,8 @@ import {
 	UNPAID_UNIT_LABELS
 } from '../../scripts/seed-data';
 
-/**
- * `scripts/seed-dev.ts`, proved against a real schema.
- *
- * ## Why the clock is pinned to the twentieth
- *
- * A Tagihan falls due on the fifth of its month, and `listOverdueUnits` calls a house menunggak only
- * once that day has passed. A test reading the system clock would therefore assert "three houses are
- * overdue" successfully for twenty-five days a month and fail for the first five — a test that knows
- * what day it is, which is exactly what `src/lib/server/ports/clock.ts` says a fake clock exists to
- * prevent. `2026-09-20T03:00:00Z` is 10.00 WIB on the twentieth, so the whole Data Contoh lands in
- * `2026-09` and every due date in it is in the past.
- *
- * ## Why the seeder runs twice in `beforeAll`
- *
- * "Menjalankan dua kali memberi jumlah yang sama" is the acceptance criterion, and the honest way to
- * check it is to run it twice and compare — not to reason about the reset. Everything after the two
- * runs asserts against the *second* one's state, which is the stronger position: a seeder that was
- * correct on an empty database and wrong on a full one would pass a single-run test.
- *
- * It costs a couple of minutes, because twenty-seven accounts are hashed by better-auth's real
- * scrypt and every row goes through the service that owns it. That is the point of the ticket, so
- * the hook carries its own timeout rather than the file being made faster by faking the work.
- *
- * ## The file store
- *
- * `FakeFileStore`, not the repository's `storage/`. It keeps the bytes in a `Map` and signs links
- * with the same functions the real store uses, so nothing here writes to disk and there is no
- * directory to clean up afterwards — and `seedDevelopmentData` is given no `storageRoot`, so the
- * step that empties one never runs.
- */
-
 const testDb = testDatabase();
 
-/** 10.00 WIB on 20 September 2026 — see this file's doc comment. */
 const SEED_INSTANT = '2026-09-20T03:00:00.000Z';
 
 /** The WIB month `SEED_INSTANT` falls in. */
@@ -117,6 +87,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
+	await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -277,6 +248,11 @@ describe('the reset list', () => {
 
 	it('keeps the two system cash categories the migration seeded', () => {
 		expect(secondCounts.systemCashCategories).toBe(2);
+	});
+
+	it('keeps the Pengaturan Komplek row and puts Email Tagihan back on after it was switched off', async () => {
+		const rows = await testDb.db.execute(sql`select key, value from complex_settings`);
+		expect(rows.rows).toEqual([{ key: 'invoice_issued_email_enabled', value: true }]);
 	});
 });
 

@@ -169,7 +169,17 @@ _Hindari_: pengurus, bendahara — keduanya sebutan di dunia nyata, bukan peran 
 **Superuser** *(peran)*:
 Peran yang memegang setiap tindakan yang mengubah masa lalu atau mengubah siapa boleh apa: mengelola
 Warga dan peran, Unit dan Masa Huni, Tarif, Pembebasan, pembatalan Tagihan, dan pembukaan kunci
-Periode.
+Periode, serta pekerjaan terjadwal dan Email Tagihan.
+
+**Email Tagihan**:
+Pemberitahuan ke Penanggung Jawab bahwa Tagihan Unitnya untuk satu Periode sudah terbit. Superuser
+dapat mematikannya untuk seluruh komplek; Tagihan tetap terbit, dan Periode yang terbit selama email
+mati tidak dikirimi email sesudahnya.
+_Hindari_: reminder, pengingat, email invoice
+
+**Pengaturan Komplek**:
+Satu nilai bernama yang berlaku untuk seluruh komplek dan hanya dapat diubah Superuser, misalnya
+Email Tagihan.
 
 **Langganan**:
 Pilihan seorang Warga untuk menerima atau tidak menerima satu jenis pemberitahuan.
@@ -234,6 +244,7 @@ kolom dari nama properti lewat `casing: 'snake_case'`, jadi nama kolom tidak dit
 | Riwayat Status | `ComplaintStatusChange` | `complaint_status_changes` |
 | Langganan | `Subscription` | `subscriptions` |
 | Audit Log | `AuditEntry` | `audit_log` |
+| Pengaturan Komplek | `ComplexSetting` | `complex_settings` |
 
 Kata yang bukan benda dan tidak punya tabel:
 
@@ -255,6 +266,7 @@ Kata yang bukan benda dan tidak punya tabel:
 | tipe Kategori Kas masuk dan keluar | `income`, `expense` |
 | status Periode terbuka dan terkunci | `open`, `locked` |
 | kategori sistem Iuran warga dan saldo awal | `dues`, `opening-balance` |
+| Email Tagihan | `invoice-issued` |
 
 **`Rupiah` tidak diterjemahkan.** Ia satuan mata uang sungguhan, bukan istilah domain lokal, dan
 menamainya `Money` menghapus fakta bahwa ia bilangan bulat tanpa satuan pecahan. Lihat

@@ -28,6 +28,7 @@ import {
 	createComplaint,
 	withdrawComplaint
 } from '../src/lib/server/services/complaint';
+import { resetComplexSettingsToDefaults } from '../src/lib/server/services/complex-settings';
 import { describeIssuance } from '../src/lib/server/services/dues/issuance';
 import { invoiceIssuanceJob } from '../src/lib/server/services/dues/jobs';
 import { recordPayment } from '../src/lib/server/services/dues/payment';
@@ -227,8 +228,11 @@ export const RESET_TABLES: readonly string[] = [
 	'rate_limit_buckets'
 ];
 
-/** The tables the reset leaves alone on purpose, for the test that checks nothing was forgotten. */
-export const PRESERVED_TABLES: readonly string[] = ['cash_categories', 'scaffold_probe'];
+export const PRESERVED_TABLES: readonly string[] = [
+	'cash_categories',
+	'complex_settings',
+	'scaffold_probe'
+];
 
 /**
  * Refuses to run anywhere this command has no business running.
@@ -401,25 +405,12 @@ function countOutcome(outcome: string): number {
 	return SEED_PAYMENTS.filter((payment) => payment.outcome === outcome).length;
 }
 
-/**
- * Empties every table in `RESET_TABLES` and removes the ordinary Kategori Kas, in one transaction.
- *
- * One statement for the truncate, so that no foreign key can refuse it: `TRUNCATE a, b, c CASCADE`
- * empties them together rather than in an order somebody would have to keep right by hand. `CASCADE`
- * is belt and braces — every table that references a truncated one is itself in the list — and it is
- * kept because a later migration adding a table this list has not caught should fail loudly on the
- * test that compares them, not silently leave rows behind here.
- *
- * The `delete` that follows is the whole of why `cash_categories` is not in the truncate: see
- * `RESET_TABLES`. Deleting only `system_key is null` rows is safe in this transaction because
- * `cash_transactions` — the one table that points at a category — has just been emptied by the
- * statement above it.
- */
 async function resetDatabase(db: Database): Promise<void> {
 	const tableList = RESET_TABLES.map((table) => `"${table}"`).join(', ');
 	await db.transaction(async (transaction) => {
 		await transaction.execute(sql.raw(`truncate table ${tableList} cascade`));
 		await transaction.execute(sql.raw('delete from "cash_categories" where "system_key" is null'));
+		await resetComplexSettingsToDefaults(transaction);
 	});
 }
 
