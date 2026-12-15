@@ -1,13 +1,12 @@
 import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { civilDayOf, civilMonthOf } from '../src/lib/time';
 import { rupiah } from '../src/lib/money';
 import { createAuth, readAuthSecret, readOrigin, type Auth } from '../src/lib/server/auth';
 import { createConnection, readDatabaseUrl, type Database } from '../src/lib/server/db';
 import { user } from '../src/lib/server/db/schema/auth';
 import { ROLE } from '../src/lib/server/db/schema/authz';
-import { complexSettings } from '../src/lib/server/db/schema/complex-settings';
 import { units } from '../src/lib/server/db/schema/unit';
 import { systemClock, type Clock } from '../src/lib/server/ports/clock';
 import type { FileStore } from '../src/lib/server/ports/file-store';
@@ -29,10 +28,7 @@ import {
 	createComplaint,
 	withdrawComplaint
 } from '../src/lib/server/services/complaint';
-import {
-	COMPLEX_SETTING_KEYS,
-	complexSettingDefinition
-} from '../src/lib/server/services/complex-settings/registry';
+import { resetComplexSettingsToDefaults } from '../src/lib/server/services/complex-settings';
 import { describeIssuance } from '../src/lib/server/services/dues/issuance';
 import { invoiceIssuanceJob } from '../src/lib/server/services/dues/jobs';
 import { recordPayment } from '../src/lib/server/services/dues/payment';
@@ -414,15 +410,18 @@ async function resetDatabase(db: Database): Promise<void> {
 	await db.transaction(async (transaction) => {
 		await transaction.execute(sql.raw(`truncate table ${tableList} cascade`));
 		await transaction.execute(sql.raw('delete from "cash_categories" where "system_key" is null'));
-		for (const key of COMPLEX_SETTING_KEYS) {
-			await transaction
-				.update(complexSettings)
-				.set({ value: complexSettingDefinition(key).defaultValue })
-				.where(eq(complexSettings.key, key));
-		}
+		await resetComplexSettingsToDefaults(transaction);
 	});
 }
 
+/**
+ * Deletes everything inside `root`, leaving the directory itself.
+ *
+ * A directory that is not there yet is not an error: `LocalFileStore` creates it on the first write,
+ * so a fresh checkout has none and has nothing to clear either.
+ *
+ * @returns how many entries were removed.
+ */
 async function clearDirectoryContents(root: string): Promise<number> {
 	let entries: readonly string[];
 	try {

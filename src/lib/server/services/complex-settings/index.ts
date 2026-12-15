@@ -6,6 +6,7 @@ import { user } from '../../db/schema/auth';
 import { complexSettings } from '../../db/schema/complex-settings';
 import type { Clock } from '../../ports/clock';
 import {
+	COMPLEX_SETTING_KEYS,
 	complexSettingDefinition,
 	type ComplexSettingKey,
 	type ComplexSettingValue
@@ -56,6 +57,15 @@ export async function getComplexSetting<Key extends ComplexSettingKey>(
 ): Promise<ComplexSettingValue<Key>> {
 	await requirePermission(db, actorId, ACTION.manageComplexSettings);
 	return readComplexSetting(db, key);
+}
+
+export async function resetComplexSettingsToDefaults(db: DatabaseWriter): Promise<void> {
+	for (const key of COMPLEX_SETTING_KEYS) {
+		await db
+			.update(complexSettings)
+			.set({ value: complexSettingDefinition(key).defaultValue })
+			.where(eq(complexSettings.key, key));
+	}
 }
 
 export async function setComplexSetting<Key extends ComplexSettingKey>(
