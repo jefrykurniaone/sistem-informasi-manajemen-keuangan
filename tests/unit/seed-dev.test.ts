@@ -9,7 +9,6 @@ import { ROLE, userRoles } from '#lib/server/db/schema/authz.ts';
 import { CASH_CATEGORY_TYPE, cashCategories } from '#lib/server/db/schema/cash-category.ts';
 import { cashTransactions } from '#lib/server/db/schema/cash-transaction.ts';
 import { complaints } from '#lib/server/db/schema/complaint.ts';
-import { complexSettings } from '#lib/server/db/schema/complex-settings.ts';
 import { invoices } from '#lib/server/db/schema/invoice.ts';
 import { occupancies } from '#lib/server/db/schema/occupancy.ts';
 import { PAYMENT_STATUS, payments } from '#lib/server/db/schema/payment.ts';
@@ -20,6 +19,7 @@ import { JOB_RUN_STATUS, jobRuns } from '#lib/server/db/schema/scheduler.ts';
 import { units } from '#lib/server/db/schema/unit.ts';
 import { FakeClock, FakeFileStore } from '#lib/server/ports/fakes.ts';
 import { cashBook } from '#lib/server/services/cash/balance.ts';
+import { INVOICE_ISSUED_EMAIL_SETTING_KEY } from '#lib/server/services/complex-settings/index.ts';
 import { overwriteComplexSetting } from '#lib/server/services/complex-settings/test-helpers.ts';
 import { openInvoicesOfUnit } from '#lib/server/services/dues/allocation.ts';
 import { creditBalanceOfUnit } from '#lib/server/services/dues/credit-balance.ts';
@@ -87,7 +87,7 @@ let secondCounts: SeedCounts;
 beforeAll(async () => {
 	firstSummary = await runSeeder();
 	firstCounts = await countEverything();
-	await overwriteComplexSetting(testDb.db, 'invoice_issued_email_enabled', false);
+	await overwriteComplexSetting(testDb.db, INVOICE_ISSUED_EMAIL_SETTING_KEY, false);
 	secondSummary = await runSeeder();
 	secondCounts = await countEverything();
 }, 900_000);
@@ -240,6 +240,7 @@ describe('the reset list', () => {
 			sql`select table_name as "name" from information_schema.tables
 			    where table_schema = ${testDb.schemaName} and table_type = 'BASE TABLE'`
 		);
+		// The harness's own journal is not part of the application schema.
 		const present = rows.rows.map((row) => row.name).filter((name) => name !== '__migrations__');
 
 		expect([...present].sort()).toEqual([...RESET_TABLES, ...PRESERVED_TABLES].sort());
@@ -250,9 +251,8 @@ describe('the reset list', () => {
 	});
 
 	it('keeps the Pengaturan Komplek row and puts Email Tagihan back on after it was switched off', async () => {
-		expect(await testDb.db.select().from(complexSettings)).toEqual([
-			{ key: 'invoice_issued_email_enabled', value: true }
-		]);
+		const rows = await testDb.db.execute(sql`select key, value from complex_settings`);
+		expect(rows.rows).toEqual([{ key: 'invoice_issued_email_enabled', value: true }]);
 	});
 });
 

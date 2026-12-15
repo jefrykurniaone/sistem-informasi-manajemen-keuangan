@@ -31,6 +31,7 @@ const FIRST_CHANGE_AT = new Date('2026-12-14T02:00:00.000Z');
 const SECOND_CHANGE_AT = new Date('2026-12-14T05:30:00.000Z');
 const WAIT_TIMEOUT_MILLISECONDS = 10_000;
 const POLL_MILLISECONDS = 20;
+const SUPERUSER_NAME = 'Pengurus Utama';
 const KEY = INVOICE_ISSUED_EMAIL_SETTING_KEY;
 
 afterEach(async () => {
@@ -148,7 +149,7 @@ describe('readComplexSetting', () => {
 
 describe('getComplexSetting', () => {
 	it('lets a superuser read a setting', async () => {
-		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const superuserId = await insertUserWithRole(SUPERUSER_NAME, ROLE.superuser);
 		await overwriteComplexSetting(testDb.db, KEY, false);
 
 		expect(await getComplexSetting(testDb.db, superuserId, KEY)).toBe(false);
@@ -198,14 +199,14 @@ describe('getComplexSettingLastChange', () => {
 
 describe('setComplexSetting', () => {
 	it('changes the value, and the next read answers the new one', async () => {
-		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const superuserId = await insertUserWithRole(SUPERUSER_NAME, ROLE.superuser);
 
 		expect(await switchOff(superuserId)).toEqual({ value: false, isChanged: true });
 		expect(await getComplexSetting(testDb.db, superuserId, KEY)).toBe(false);
 	});
 
 	it('records exactly one audit entry with the value before and after', async () => {
-		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const superuserId = await insertUserWithRole(SUPERUSER_NAME, ROLE.superuser);
 		const countBefore = await settingAuditCount();
 
 		await switchOff(superuserId, SECOND_CHANGE_AT);
@@ -224,7 +225,7 @@ describe('setComplexSetting', () => {
 	});
 
 	it('writes nothing when the value sent is the value stored', async () => {
-		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const superuserId = await insertUserWithRole(SUPERUSER_NAME, ROLE.superuser);
 		const countBefore = await settingAuditCount();
 
 		expect(
@@ -239,7 +240,7 @@ describe('setComplexSetting', () => {
 	});
 
 	it('refuses a value of another type than its registry entry, and writes nothing', async () => {
-		const superuserId = await insertUserWithRole('Pengurus Utama', ROLE.superuser);
+		const superuserId = await insertUserWithRole(SUPERUSER_NAME, ROLE.superuser);
 		const countBefore = await settingAuditCount();
 		const request = {
 			actorId: superuserId,
